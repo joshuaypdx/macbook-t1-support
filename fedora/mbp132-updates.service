@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify and maintain MacBook T1 kernel support
+After=NetworkManager.service local-fs.target
+ConditionPathExists=/var/lib/mbp132-fedora-alpha6/build-uid
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mbp132-support/updates scan
+TimeoutStartSec=45min

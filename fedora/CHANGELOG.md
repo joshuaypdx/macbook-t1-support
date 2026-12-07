@@ -1,0 +1,7 @@
+# 0.9.0 RC1 · Fedora 45
+
+- Adopt the Ubuntu 0.6.1 command name, opt-in apply, preflight, diagnostics and remove workflow and original license. Ubuntu uses DKMS, APT update monitoring, multiple hardware profiles and a fixed fallback. Fedora keeps Beta 1's narrower USB-only profile, private dracut module overlay, one-shot GRUB trial and explicit keep. Ubuntu repair/protect semantics do not apply to this Fedora build.
+- Preserve the pinned codec SRPM recipe, snd_seq inclusion, T1 guard, early driver selection and full initramfs verification. Preserve both Wi-Fi calibration files, per-device MAC, WCC and associated power-save policy. No RF or Bluetooth tuning.
+- Package the utility directly as a native binary RPM and SRPM. Support fresh install and adoption of Beta 1. Replace visible release and boot branding while preserving legacy identifiers embedded in already-built images.
+- Add exact kernel RPM dependencies, active-install DNF protection, kernel-install rebuild hook, local source cache, post-boot health service, update-check, offline transaction and Secure Boot guards. Limit promotion to a verified running trial with connected Wi-Fi and a stock recovery entry.
+- Initialize recorded IDs together before staging, retain the failed-build log, and make partial service cleanup retryable. Each new normal kernel gets its own staged profile. A verified trial is promoted automatically; an unsuccessful trial falls back. There are no firmware flashes or live driver rebinds.

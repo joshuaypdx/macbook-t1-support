@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify MacBook T1 boot and reconcile deferred kernel builds
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=5min
+Unit=mbp132-updates.service
+
+[Install]
+WantedBy=timers.target

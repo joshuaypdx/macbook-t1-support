@@ -1,0 +1,122 @@
+#!/usr/bin/bash
+set -Eeuo pipefail
+umask 022
+source /usr/libexec/mbp132-support/hardware
+[[ -f $BASE_STATE/kept && -r $BASE_STATE/build-uid ]] || exit 0
+base_check
+# No nested DNF transaction: this worker can run in kernel-install.
+exec 9>/run/mbp132-fedora-installer.lock
+flock -w 45 9 || fail 'Another hardware operation is active; the update timer will reconcile.'
+[[ -f $BASE_STATE/kept && -r $BASE_STATE/build-uid ]] || exit 0
+mid=$(cat /etc/machine-id)
+[[ $mid =~ ^[[:xdigit:]]{32}$ ]] || fail 'Invalid machine ID.'
+running=$(uname -r)
+event=${1:-scan}
+if [[ $event == remove ]]; then
+  k=${2:?}
+  valid_release "$k" || exit 0
+  [[ -d $BASE_STATE/updates/$k ]] || exit 0
+  [[ $k != "$running" ]] || fail 'Cannot remove the running hardware profile.'
+  remove_candidate "$k" prune
+  exit 0
+fi
+
+# A successful boot can promote only its own armed image. If health checks
+# fail or association takes time, GRUB still has a previously working default.
+if [[ $event == scan ]] && valid_release "$running" && [[ -f $BASE_STATE/updates/$running/attempted && $(cat "$BASE_STATE/current" 2>/dev/null || true) != "$running" ]] &&
+   grep -Eq '(^|[[:space:]])mbp132_trial=alpha6([[:space:]]|$)' /proc/cmdline; then
+  STATE=$BASE_STATE/updates/$running; K=$running; TARGET=$K
+  ids; stock_files; check_boot_policy; check_offline; running_health
+  [[ -z $(getenvval next_entry) && ( $(getenvval saved_entry) == "$(fallback_id)" || $(getenvval saved_entry) == "$ID" ) ]] || fail 'Boot selection changed since trial.'
+  grub2-set-default "$ID"
+  [[ $(getenvval saved_entry) == "$ID" ]] || fail 'Updated kernel promotion failed.'
+  touch "$STATE/kept"
+  printf '%s\n' "$K" > "$BASE_STATE/current.new"
+  mv -fT "$BASE_STATE/current.new" "$BASE_STATE/current"
+  echo "Verified running drivers, ALSA and associated Wi-Fi; retained $K."
+fi
+
+if [[ $event == add ]]; then
+  k=${2:?}
+elif [[ $event == scan || $event == retry ]]; then
+  # Consider only the latest installed normal kernel. Debug, rescue, foreign
+  # machines and older installs are never candidates.
+  k=$(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort -V | tail -1)
+else
+  fail 'Unknown update operation.'
+fi
+valid_release "$k" || exit 0
+baseline=7.3.7-300.fc45.x86_64
+[[ $k != "$baseline" && $(printf '%s\n' "$baseline" "$k" | sort -V | tail -1) == "$k" ]] || exit 0
+K=$k; TARGET=$K; STATE=$BASE_STATE/updates/$K; ORIGINAL=$mid-$K
+ID=$ORIGINAL-$TAG; ENTRY=/boot/loader/entries/$ID.conf; IMG=/boot/initramfs-$K-$TAG.img
+source=/boot/loader/entries/$ORIGINAL.conf
+[[ -f $source ]] || exit 0
+saved=$(getenvval saved_entry)
+fallback=$(fallback_id)
+# Fedora's own kernel-install may have selected its newly added entry.
+# Restore our tested default only for that specific event. Respect explicit
+# stock selections made by the operator at other times.
+if [[ $event == add && $saved == "$ORIGINAL" ]]; then
+  grub2-set-default "$fallback"
+  [[ $(getenvval saved_entry) == "$fallback" ]] || fail 'Fallback selection not verified.'
+fi
+[[ $(getenvval saved_entry) == "$fallback" && -z $(getenvval next_entry) ]] || exit 0
+[[ ! -f $STATE/kept ]] || exit 0
+if [[ -f $BASE_STATE/current ]]; then
+  current=$(cat "$BASE_STATE/current")
+  if valid_release "$current" && [[ $current != "$K" && $(printf '%s\n' "$K" "$current" | sort -V | tail -1) == "$current" ]]; then exit 0; fi
+fi
+if [[ $event == retry ]]; then
+  [[ $running != "$K" || ! -f $STATE/attempted ]] || fail 'Boot the known-good entry before retry.'
+  rm -f "$STATE/attempted" "$STATE/failed"
+fi
+[[ ! -f $STATE/attempted && ! -f $STATE/failed ]] || exit 0
+check_boot_policy; check_offline; stock_files
+# Refuse a stock entry from a different root or one using indirect options.
+anchor=$(cat "$BASE_STATE/original-id")
+[[ $anchor =~ ^[a-zA-Z0-9._-]+$ && -f /boot/loader/entries/$anchor.conf ]] || fail 'Recorded stock entry missing.'
+args=$(rootargs "$source")
+[[ $args == *root=* && $args == "$(rootargs "/boot/loader/entries/$anchor.conf")" ]] || fail 'Updated stock entry does not match the validated root.'
+[[ -s /usr/src/kernels/$K/Module.symvers && -s /usr/src/kernels/$K/Makefile ]] || fail "Awaiting matching kernel-devel for $K; fallback retained."
+rpm -q "kernel-devel-$K" >/dev/null || fail 'Exact kernel-devel RPM missing.'
+if [[ ! -f $STATE/ready ]]; then
+  if [[ ! -d $STATE ]]; then
+    [[ ! -e $ENTRY && ! -L $ENTRY && ! -e $IMG && ! -L $IMG ]] || fail 'Unowned update boot files exist.'
+    mkdir -m 0700 "$STATE"
+  fi
+  # Recover interrupted work only for this unarmed candidate.
+  [[ ! -L $STATE && ! -L $IMG && ! -L $ENTRY ]] || fail 'Unexpected candidate symlink.'
+  rm -rf -- "$STATE/build-ids"
+  printf '%s\n' "$ID" > "$STATE/entry-id"
+  printf '%s\n' "$ORIGINAL" > "$STATE/original-id"
+  free=$(df -Pm /boot | awk 'NR==2{print $4}')
+  need=$(( $(stat -c %s "/boot/initramfs-$K.img") / 1048576 + 120 ))
+  (( need >= 220 )) || need=220
+  (( free >= need && $(df -Pm /var/tmp | awk 'NR==2{print $4}') >= 3072 )) || fail 'Insufficient staging space; fallback retained.'
+  SOURCE_CACHE=$CACHE
+  (cd "$CACHE" && sha256sum --check --status SHA256SUMS) || fail 'Offline source integrity check failed.'
+  uid=$(cat "$BASE_STATE/build-uid")
+  [[ $uid =~ ^[1-9][0-9]*$ ]] || fail 'Invalid build account.'
+  SUDO_USER=$(id -nu "$uid")
+  previous_nv=$FW/brcm/brcmfmac43602-pcie.txt
+  previous_model="$FW/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt"
+  preserve_wifi=1
+  mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
+  [[ $mac =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || fail 'Invalid retained calibration.'
+  work=$(mktemp -d /var/tmp/mbp132-update.XXXXXXXX); chmod 0755 "$work"
+  trap 'rc=$?; rm -rf -- "$work"; if ((rc)); then touch "$STATE/failed"; echo "Update failed. Known-good kernel retained. See $STATE/build.log" >&2; fi' EXIT
+  exec >> "$STATE/build.log" 2>&1
+  build_image
+  write_entry
+  touch "$STATE/ready"
+fi
+check_offline; stock_files
+[[ -s $IMG && -s $ENTRY && $(getenvval saved_entry) == "$fallback" && -z $(getenvval next_entry) ]] || fail 'Boot selection changed during build.'
+# Mark first so a power loss or failed boot cannot start a reboot loop.
+touch "$STATE/attempted"
+if ! grub2-reboot "$ID" || [[ $(getenvval next_entry) != "$ID" || $(getenvval saved_entry) != "$fallback" ]]; then
+  if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
+  fail 'Cannot verify one-shot boot.'
+fi
+echo "Hardware trial armed for $K. Fallback: $fallback."

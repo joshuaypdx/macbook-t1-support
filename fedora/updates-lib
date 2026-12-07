@@ -1,0 +1,114 @@
+# shellcheck shell=bash
+# Sourced by hardware and the update worker. All boot writes share one lock.
+valid_release(){ [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc45\.x86_64$ ]]; }
+
+rootargs(){ awk '{for(i=1;i<=NF;i++) if($i ~ /^(root|rootflags)=/) print $i}' "$1" | sort; }
+
+prepare_stock_options(){
+  # Fedora 20-grub.install otherwise copies /proc/cmdline, which would leak
+  # the currently running trial flag and firmware path into future stock boots.
+  local file=/etc/kernel/cmdline tmp stock=/boot/loader/entries/$ORIGINAL.conf args
+  args=$(rootargs "$stock")
+  [[ $args == *root=* ]] || fail 'Stock BLS entry lacks explicit root options.'
+  if [[ ! -e $file && ! -L $file && -f /usr/lib/kernel/cmdline ]]; then file=/usr/lib/kernel/cmdline; fi
+  if [[ -e $file || -L $file ]]; then
+    [[ -s $file ]] || fail 'Existing kernel command line is empty.'
+    if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class.path)=' "$file"; then fail 'The configured stock kernel command line already contains trial arguments.'; fi
+    [[ $(rootargs "$file") == "$args" ]] || fail 'Persistent kernel command line has different root options from stock Fedora.'
+    return
+  fi
+  install -d /etc/kernel
+  tmp=$(mktemp /etc/kernel/.mbp132-options.XXXXXXXX)
+  if ! awk '$1=="options" {sub(/^options[[:space:]]+/,""); print; n++} END{if(n!=1) exit 1}' "$stock" > "$tmp"; then
+    rm -f -- "$tmp"; fail 'Cannot copy the stock boot options.'
+  fi
+  chmod 0644 "$tmp"
+  cp -- "$tmp" "$BASE_STATE/managed-cmdline"
+  if ! ln -- "$tmp" /etc/kernel/cmdline; then rm -f -- "$tmp" "$BASE_STATE/managed-cmdline"; fail 'Stock boot configuration changed concurrently.'; fi
+  rm -f -- "$tmp"
+  if command -v restorecon >/dev/null; then restorecon /etc/kernel/cmdline; fi
+}
+enable_updates(){
+  local temp item url ref
+  if [[ ! -f $CACHE/SHA256SUMS ]]; then
+    temp=$(mktemp -d /var/tmp/mbp132-cache.XXXXXXXX)
+    chmod 0755 "$temp"
+    install -d -o "$SUDO_USER" "$temp/src"
+    for item in audio touch wifi; do
+      case $item in
+        audio) url=$AUDIO_URL; ref=$AUDIO_REF ;;
+        touch) url=$TOUCH_URL; ref=$TOUCH_REF ;;
+        wifi) url=$WIFI_URL; ref=$WIFI_REF ;;
+      esac
+      if ! runuser -u "$SUDO_USER" -- bash -eu -o pipefail -c '
+        cd "$1"; git init -q "$2"; cd "$2"
+        git fetch --depth=1 "$3" "$4"
+        test "$(git rev-parse FETCH_HEAD)" = "$4"
+        git archive "$4" > "../$2.tar"
+      ' bash "$temp/src" "$item" "$url" "$ref"; then
+        rm -rf -- "$temp"; fail 'Could not cache pinned sources for offline kernel upgrades.'
+      fi
+    done
+    install -d -m 0755 "$CACHE"
+    for item in audio touch wifi; do install -m 0644 "$temp/src/$item.tar" "$CACHE/$item.tar"; done
+    rm -rf -- "$temp"
+    (cd "$CACHE" && sha256sum audio.tar touch.tar wifi.tar > SHA256SUMS.new && mv -T SHA256SUMS.new SHA256SUMS)
+  fi
+  (cd "$CACHE" && sha256sum --check --status SHA256SUMS) || fail 'Pinned update cache checksum failed.'
+  install -d -m 0700 "$BASE_STATE/updates"
+  prepare_stock_options
+  id -u "$SUDO_USER" > "$BASE_STATE/build-uid"
+}
+
+fallback_id(){
+  local baseline current
+  baseline=$(cat "$BASE_STATE/entry-id")
+  [[ $baseline =~ ^[a-zA-Z0-9._-]+-mbp132-alpha6$ && -s /boot/loader/entries/$baseline.conf && -s /boot/initramfs-7.3.7-300.fc45.x86_64-$TAG.img && -s /boot/vmlinuz-7.3.7-300.fc45.x86_64 ]] || fail 'Initial known-good boot files unavailable.'
+  if [[ -f $BASE_STATE/current ]]; then
+    current=$(cat "$BASE_STATE/current")
+    if valid_release "$current" && [[ -f $BASE_STATE/updates/$current/kept ]]; then
+      local id
+      id=$(cat "$BASE_STATE/updates/$current/entry-id")
+      if [[ $id == "$(cat /etc/machine-id)-$current-$TAG" && -s /boot/loader/entries/$id.conf && -s /boot/initramfs-$current-$TAG.img && -s /boot/vmlinuz-$current ]]; then
+        echo "$id"; return
+      fi
+    fi
+  fi
+  echo "$baseline"
+}
+
+remove_candidate(){
+  local k=$1 mid stock trial
+  valid_release "$k" || fail 'Invalid recorded update kernel.'
+  mid=$(cat /etc/machine-id)
+  [[ $mid =~ ^[[:xdigit:]]{32}$ ]] || fail 'Invalid machine ID.'
+  stock=$mid-$k; trial=$stock-$TAG
+  local next saved original
+  next=$(getenvval next_entry); saved=$(getenvval saved_entry)
+  if [[ $next == "$trial" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
+  if [[ $saved == "$trial" ]]; then
+    if [[ ${2:-} == prune ]]; then
+      original=$(cat "$BASE_STATE/entry-id")
+    else
+      original=$(cat "$BASE_STATE/original-id")
+    fi
+    [[ $original =~ ^[a-zA-Z0-9._-]+$ && -s /boot/loader/entries/$original.conf ]] || fail 'Stock fallback missing.'
+    grub2-set-default "$original"
+    [[ $(getenvval saved_entry) == "$original" ]] || fail 'Stock boot selection could not be verified.'
+  fi
+  rm -f -- "/boot/loader/entries/$trial.conf" "/boot/initramfs-$k-$TAG.img"
+  rm -rf -- "$BASE_STATE/updates/$k"
+}
+
+remove_updates(){
+  local dir
+  systemctl disable --now mbp132-updates.timer
+  for dir in "$BASE_STATE"/updates/*; do
+    [[ -d $dir ]] || continue
+    remove_candidate "${dir##*/}"
+  done
+  if [[ -f $BASE_STATE/managed-cmdline && ! -L /etc/kernel/cmdline ]] && cmp -s "$BASE_STATE/managed-cmdline" /etc/kernel/cmdline; then
+    rm -f -- /etc/kernel/cmdline
+  fi
+  rm -rf -- "$CACHE"
+}
