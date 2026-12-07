@@ -1,5 +1,15 @@
 # Release qualification
 
+## RC3 physical upgrade acceptance · December 6, 2026
+
+**Passed.** The owner upgraded a permanent RC2 installation to RC3 on a MacBookPro13,2 running Fedora Workstation 45. The unified installer recognized the existing permanent installation. Hardware checks passed. A normal reboot retained kernel `7.3.8-300.fc45.x86_64`, with automatic maintenance and recovery retention configured.
+
+**Known usability issue.** The first installer launch coincided with the maintenance lock and immediately exited with an error. Retrying succeeded. A future release should explain that maintenance is in progress and offer a bounded wait or a clear retry prompt.
+
+**Outstanding physical tests.** Fresh installation on stock Fedora and an actual recovery boot into the retained kernel still need verification. Failed-trial rollback and the post-recovery return to the preferred kernel also remain open. RC3 is a public pre-release for testing. Production sign-off remains pending.
+
+The additional normal restart after a Fedora offline kernel update remains an accepted limitation.
+
 ## Baseline supplied by the owner
 
 Fedora 45 Workstation, MacBookPro13,2, external Samsung T9, kernel 7.3.7-300.fc45.x86_64, eGPU disconnected. Beta 1 matched the three running module build IDs and exposed CS8409/CS42L83 analog playback and capture. Earlier trials confirmed speakers and microphone, Touch Bar, backlights, keyboard, trackpad, Bluetooth, Ethernet and HDMI audio. Beta 1 Wi-Fi reached 262.51/99.71 and 266.31/82.41 Mbps, both with 5 ms latency and smooth Bluetooth mouse operation. These observations belong to the baseline.
@@ -16,7 +26,7 @@ Fedora 45 Workstation, MacBookPro13,2, external Samsung T9, kernel 7.3.7-300.fc4
 | Wi-Fi | Association and connectivity worked. The expected firmware search path and active Wi-Fi service were present. Power saving was off. |
 | Promotion and recovery anchor | `update-check` showed 7.3.8 as kept, the maintenance timer enabled and the saved boot entry set to the 7.3.8 MacBook profile. It listed the retained 7.3.7 recovery kernel. |
 
-This verifies the RC2 migration on the owner's hardware. Actual booting back into 7.3.7 as a recovery exercise and RC3's guided workflow, revised retention policy, and package adoption still need physical checks. The release accepts the extra reboot for offline kernel updates.
+This verifies the RC2 migration on the owner's hardware. An actual boot back into 7.3.7 for recovery remains outstanding.
 
 ## Before a production release
 
@@ -27,7 +37,7 @@ This verifies the RC2 migration on the owner's hardware. Actual booting back int
 - [ ] Exercise failed build, cancellation, interruption, failed trial boot, stock fallback, repeated install, uninstall and reinstall on the USB drive. Retest with pending DNF offline state.
 - [ ] Test a normal kernel update with constrained install-only retention, confirm both recorded boot paths survive, and boot the new stock kernel. Check the unsupported-release refusal and recover the old profile via GRUB. Verify automatic staging with no network, automatic promotion after a successful trial and a second normal boot. Inject an incompatible build and a failed health check and confirm the fallback remains available.
 - [ ] Test camera, battery, power and attended suspend/resume. Document Touch ID status. eGPU stays out of scope.
-- [ ] Obtain owner sign-off on release and publication. The package is unsigned and intended for private candidate testing.
+- [ ] Obtain owner sign-off on release and publication. The package is unsigned and intended for pre-release testing.
 
 ## Checks completed in the build workspace
 
@@ -39,7 +49,7 @@ This verifies the RC2 migration on the owner's hardware. Actual booting back int
 | Image assembly | Fedora dracut built and unpacked the 7.3.8 test image. Verified both calibration files, Broadcom binary firmware and WCC, snd_seq, all three module fingerprints, included stock drivers, and binary module-index selection. The workspace supplied a private copy of the kernel module tree in place of the production mount namespace. |
 | Update and recovery | Simulated kernel-install addition, deferred headers and offline transactions, explicit stock selection, compile failure and retry, consumed one-shot, post-boot verification failure and success, pruning, and stock kernel command-line preservation. |
 
-This is an unsigned Fedora 45 release candidate. The build workspace cannot boot the target MacBook or reproduce its EFI, storage, audio, and radio hardware. The RC2 physical result is recorded above. On-device acceptance of the final RC3 package remains open.
+This is an unsigned Fedora 45 release candidate. The build workspace cannot boot the target MacBook or reproduce its EFI, storage, audio, and radio hardware. The owner-reported RC2 migration and RC3 upgrade results are recorded above.
 
 
 ## RC2 offline transaction fix
@@ -57,7 +67,7 @@ explicit consent, allowed the empty state, and left a newly prepared
 valid transaction intact. The RC2 kernel migration was subsequently verified on the physical MacBook, as recorded above. The invalidated-transaction consent branch was tested in the build workspace.
 
 
-## RC3 acceptance
+## RC3 automated checks and outstanding physical tests
 
 The Fedora 45 updates repository offered 7.3.8-300.fc45.x86_64 when
 this candidate was prepared. The RC2 7.3.7 and 7.3.8 driver build results
@@ -67,11 +77,9 @@ existing offline safety regression suite.
 On the physical MacBook, start from updated stock Fedora and verify a
 fresh 7.3.8 trial with no 7.3.7 dependency. Exercise Yes, No and More
 testing, then confirm reset to stock, retry after an abandoned trial,
-and the health and removal menus on a permanent installation. Upgrade
-a previously confirmed RC2 installation and confirm that its default
-and timer are preserved. Exercise a normal Fedora kernel update, a
-failed build, and recovery to the retained kernel. Publication is
-pending physical acceptance.
+and the removal menu on a permanent installation. Exercise a normal Fedora
+kernel update from RC3, a failed build, and recovery to the retained kernel.
+The RC2-to-RC3 adoption and normal reboot passed as recorded above.
 
 
 The Fedora 45 build workspace passed 24 automated tests. DNF upgraded
