@@ -1,20 +1,11 @@
-# Recovery and removal
+# Recover or remove Fedora MacBook T1 Support
 
-**Trial hangs or boots to a black screen.** Disconnect the eGPU. Restart and select the ordinary Fedora entry on the external USB disk. The trial is armed for one boot. GRUB normally consumes that one-time selection so the following boot returns to the saved entry. If the trial was already kept, explicitly choose stock Fedora in GRUB. Use an external keyboard for the boot menu if the Touch Bar is unavailable.
+Run **`mbp132-support`** from Terminal. This opens the available recovery controls for the current boot.
 
-**Build failed or was interrupted.** Stay on stock Fedora. Run `mbp132-support status` and review the tail of the build log. The stock image and installed module tree are separate from trial staging. Run `mbp132-support remove` to clean up. If only early staging exists, a new install can archive the failed state after verifying the original saved entry and checking that no alternate entry or trial service exists. A hard interruption after arming can leave the one-shot scheduled. Select stock manually before recovery.
+- **The trial boot failed.** Restart. The normal stock entry remains GRUB's default during initial testing. If needed, select the stock Fedora entry manually from GRUB. Choose retry, diagnostics, or removal from the installer. Safe preparation failures can be retried. When staging files remain, use removal before trying again.
+- **The trial booted but the hardware did not work.** Choose **No**. This schedules the recorded stock Fedora entry and offers a restart. Once stock Fedora is running, open the installer again to finish cleanup. The same two-boot process applies if you request removal from an installed MacBook profile. From stock Fedora, removal can finish immediately.
+- **A future kernel upgrade failed.** Choose a known-good MacBook profile in GRUB. If automatic checks succeed on a candidate, it becomes the default. For unresolved candidate failures, see `mbp132-support update-check` and the acceptance record. The advanced command `mbp132-support update-retry` can retry a failed update from a verified profile.
+- **An offline update blocks setup.** A valid transaction is preserved. Complete it in stock Fedora. If DNF5 confirms invalidation and there is no boot trigger, RC3 offers to delete the invalid transaction and cached downloads. Decline to preserve them. For unclear state or an active trigger, inspect `dnf5 offline status` and GNOME Software.
+- **The installer says a boot entry or kernel cannot be verified.** Preserve existing boot files. Use stock Fedora from GRUB and collect diagnostics. The installer avoids overwriting an unrelated scheduled boot entry.
 
-**Remove a prepared, failed or retained trial.** From stock Fedora on the same USB disk run:
-
-```sh
-mbp132-support remove
-sudo dnf remove mbp132-support
-```
-
-The first command requires ROLLBACK, restores the recorded stock selection if the saved entry belongs to this utility, and clears a one-shot only when it belongs to this trial. It removes trial-specific services, firmware, alternate entry, alternate image and active state. Build prerequisites remain. Review DNF's transaction before confirming. Reinstall using the README. An active installation blocks normal package removal. Never force erasure or use rpm --nodeps to bypass recovery.
-
-**Kernel upgrade failed.** Select the most recent verified MacBook T1 entry or the original 7.3.7 MacBook T1 entry. Inspect `mbp132-support update-check` and the candidate build log it names. A failed one-shot is consumed. A missing exact kernel-devel causes the service to wait for it. A recorded build failure requires fixing the cause and using `mbp132-support update-retry`. This rebuilds only the affected candidate. For full removal select ordinary stock Fedora first. Removal cleans the timer, cached source archives and all tracked candidate entries and alternate images.
-
-**Changed or missing boot selection.** Inspect `sudo grub2-editenv /boot/grub2/grubenv list` and `sudo grubby --info=ALL`. The utility leaves an unrelated explicit default or one-shot alone. If stock recovery files are missing, restore the matching Fedora kernel packages and a bootable stock entry before proceeding. For missing state or an unexpected layout, preserve the report and boot entries for manual review.
-
-**Offline update pending.** Inspect `dnf offline status`. Boot stock Fedora and complete the intended update. DNF can retain incomplete transaction state after a failed download. Once you have reviewed it, `sudo dnf offline clean` discards the queued transaction if you explicitly choose to do so. The utility never cleans it automatically.
+After removing hardware support, you can uninstall the utility in your package manager. Build dependencies remain installed. Keep the recorded recovery kernel, other verified MacBook profiles and their stock counterparts while support is installed. The managed DNF5 setting retains them during normal updates. If /boot runs low, review old kernels individually before removing any.

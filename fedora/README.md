@@ -1,47 +1,39 @@
-# MacBook T1 Support for Fedora 45 · 0.9.0 RC1
+# MacBook T1 Support for Fedora 45 · 0.9.0 RC3
 
-This private release candidate targets **MacBookPro13,2, kernel 7.3.7-300.fc45.x86_64**. Subsequent normal Fedora 45 x86_64 kernels are rebuilt automatically after the first successful KEEP. Use Fedora Workstation on the external USB disk, with its own Btrfs root, /boot, mounted EFI partition, GRUB environment and BLS entries. Disconnect the eGPU throughout. Other layouts, including internal and encrypted installations, have no qualification. The utility refuses Secure Boot enforcement or an unknown status. It does not enroll keys or change firmware.
+**Supported system:** MacBookPro13,2 (2016, T1 Touch Bar) running Fedora Workstation 45 x86_64 from an external USB drive with Btrfs, GRUB/BLS and its own EFI partition. Use stock Fedora for setup. Secure Boot enforcement and eGPU configurations are outside this release’s scope.
 
-## Install or upgrade from Beta 1
+## Install and try the hardware fixes
 
-1. From the Fedora desktop, check `uname -r`. Confirm it matches the kernel above. Open a terminal in the download folder. Install the local utility with `sudo dnf --setopt=installonly_limit=0 install ./mbp132-support-0.9.0-0.1.rc1.fc45.noarch.rpm`. Review the transaction. If it proposes erasing your recovery kernel or cannot resolve the exact kernel packages, stop. The utility RPM has no driver activation or boot-selection scriptlet. The transaction installs the Fedora build toolchain. If the matching kernel-devel or kernel-devel-matched package has aged out of your mirrors, obtain the Fedora-signed RPM for your exact installed kernel from Fedora Koji. Inspect its signature with rpmkeys --checksig and install that prerequisite before proceeding.
-2. Run **`mbp132-support install`** from your normal desktop account. It requests sudo, checks the machine and boot layout, then asks before acquiring build prerequisites and three pinned sources. Keep AC power connected. The alternate initramfs is verified before a single trial is armed. Answer the reboot prompt when ready. If you decline, the trial remains scheduled for your next reboot.
-3. In the trial, connect to Wi-Fi. Run **`mbp132-support status`**. Expect three matching running fingerprints. Test the Touch Bar including Esc, both backlights, Wi-Fi with your Bluetooth mouse, speakers and microphone. Use GNOME Sound through PipeWire. Start muted and raise software volume only slightly. Raw ALSA hw/plughw bypasses volume control. No safe maximum has been established. Avoid live HDA unload or rebind.
-4. Run **`mbp132-support keep`** from the working trial. It checks the three running build IDs, Broadcom binding, WCC, connected Wi-Fi power saving, firmware path and stock recovery files before prompting for KEEP. KEEP also caches the pinned sources once and enables the update timer. Reboot normally and check again. Select the stock entry at any point to recover.
+1. In GNOME Software, finish installing Fedora updates. **Restart into the updated Fedora kernel** before starting the first trial. Make sure you have an internet connection for build dependencies and driver sources.
+2. Install the RC3 binary RPM with your package manager. If you install it from Terminal in the download folder, use `sudo dnf install ./mbp132-support-0.9.0-0.3.rc3.1.fc45.noarch.rpm`. Installing the RPM gives you the utility. It applies hardware support when you run it and approve a trial.
+3. Open Terminal and run the same command whenever you need setup, testing, or recovery:
 
-Already booted into a working Beta 1 trial? Steps 1 and 2 recognize it and offer to keep the existing image without rebuilding the drivers. Its old GRUB title is replaced when you confirm KEEP. Private service names, firmware directory, kernel marker and state paths retain their tested names so existing images still resolve their dependencies.
+   ```sh
+   mbp132-support
+   ```
 
-## Kernel updates
+The installer checks your system and explains the fixes before asking permission. It builds a separate boot image for the running Fedora kernel using the exact matching kernel-devel package. Fedora's stock entry remains the default while the trial gets one boot. Restart when prompted, or let the trial start at your next restart.
 
-When Fedora has no persistent kernel command-line file, KEEP copies the verified stock BLS options into /etc/kernel/cmdline. This prevents Fedora from copying trial-only flags from the running system into future stock entries. Rollback removes that file only if the utility created it and its contents still match.
+In the trial, check the Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone. Use GNOME Sound for audio. Start muted and raise software volume slightly. Raw ALSA hw/plughw outputs bypass volume control.
 
-The first confirmed 7.3.7 image is a permanent recovery anchor while this RPM is installed. Exact RPM dependencies retain its kernel-core, kernel-modules-core, kernel-modules and kernel-modules-extra. DNF also protects the active support utility. Ordinary updates can install newer kernels alongside it. Review free space in /boot. If DNF proposes pruning the anchor, use `sudo dnf --setopt=installonly_limit=0 upgrade` for that transaction after checking space. Avoid forced erasure and manual deletion of kernel files.
+Run **`mbp132-support`** again. After checking the loaded drivers, it asks how the hardware worked:
 
-On a normal kernel addition, Fedora first builds its stock image and BLS entry. The support hook then restores the verified fallback if Fedora selected that new stock entry. It checks the exact kernel-devel, builds the codec via akmodsbuild and both T1 modules via Kbuild, and generates an additional dracut image. Rebuilds use the pinned local sources and byte-compare the retained per-device Wi-Fi calibration. They leave the stock image, installed modules and shared firmware unchanged.
-
-Only a candidate that passes the ABI, dependency-index and unpacked-image checks is armed for a single boot. The service checks the loaded module fingerprints, ALSA endpoints, connected Wi-Fi with power saving off, WCC and the firmware path after boot. On success it retains that kernel automatically. Until Wi-Fi associates and verification succeeds, the previous selection remains the default for the following boot. The first hardware-tested kernel remains available even after later kernel pruning.
-
-A failed build leaves a log and the fallback selection. A failed boot consumes the one-shot and the service does not rearm it in a loop. A timer checks again every five minutes for delayed headers, pending offline transactions and startup health. An offline update can therefore boot the previous working profile once and stage the candidate for the following normal reboot. The utility never restarts the machine for an update. No manual driver reinstallation is part of this process.
-
-Use `mbp132-support update-check` to see per-kernel status and GRUB selections. For detailed diagnostics use `sudo journalctl -u mbp132-updates.service`. After resolving a reported build or boot failure, `mbp132-support update-retry` explicitly retries the latest candidate from the known-good entry. Other architectures, debug kernels and other Fedora releases are outside this profile. A compile success alone does not qualify a new kernel for production.
-
-## Commands
-
-| Command | Purpose |
+| Choice | Result |
 | --- | --- |
-| mbp132-support | Guided menu |
-| mbp132-support preflight | Check model, OS, disk, boot policy and running kernel |
-| mbp132-support install | Stage a one-shot trial, or verify and keep a running trial |
-| mbp132-support prepare | Stage without arming |
-| mbp132-support retry | Arm a completed trial once with verbose boot |
-| mbp132-support status | Save diagnostics to mbp132-support-report.txt in your home directory |
-| mbp132-support update-check | Show installed kernels, candidate state, timer and boot selections |
-| mbp132-support update-retry | Retry a failed latest update from a working fallback |
-| mbp132-support keep | Confirm the tested image as default |
-| mbp132-support remove | Roll back from stock Fedora. Aliases include uninstall and rollback. |
+| **Yes** | Keep the verified hardware profile and enable automatic kernel maintenance. |
+| **No** | Schedule one boot into original Fedora. Restart and run the command again to finish cleanup. |
+| **More testing** | Schedule one more temporary boot. Stock Fedora stays the default until you confirm a working trial. |
 
-## Maintainers
+If Fedora returns to stock after an interrupted or failed trial, run the same command to retry, save diagnostics, or remove the trial. Once support is permanent, the command shows health and offers hardware testing, diagnostics or removal. Upgrading an installed RPM preserves the confirmed profile and automatic kernel maintenance.
 
-Build in Fedora 45 with rpm-build and redhat-rpm-config installed. Run `rpmbuild -ta mbp132-support-0.9.0.tar.gz` to create both packages under ~/rpmbuild. The SRPM can also be rebuilt with rpmbuild --rebuild. Packaging needs neither the laptop nor a prior release. Driver compilation at apply time needs the exact kernel-devel and internet access. Do not substitute another build if a pinned prerequisite is unavailable.
+## Offline updates and kernel maintenance
 
-See RECOVERY.md for rollback, ACCEPTANCE.md for the qualification record and remaining gates, NOTICE.md for provenance, and CHANGELOG.md for the Ubuntu comparison.
+A valid pending DNF5 offline update must be handled from stock Fedora before changing boot selection. If DNF5 says the package database changed and invalidated the offline transaction, the installer can offer cleanup. Type `CLEAR STALE` to discard the invalid transaction and its cached downloads. Prepare the update again after the installer finishes. See the recovery guide for ambiguous state or an existing boot trigger.
+
+The initial verified kernel remains the recovery anchor. RC3 uses a managed DNF5 configuration drop-in with `installonly_limit=0` while a profile exists, replacing the fixed 7.3.7 package dependencies. This disables automatic pruning of installed kernels so normal updates can accumulate alongside the verified anchor. Check free space in /boot when updating. An explicit kernel erase or a DNF override can defeat retention. Rollback removes the managed drop-in if its contents still match.
+
+When GNOME Software's **Restart & Update** installs a new kernel, the first desktop boot can use the last verified MacBook kernel while the update worker builds and checks the candidate. After `mbp132-support update-check` shows the candidate staged, **one additional normal restart** tries the new kernel. The worker promotes it after its driver, audio and Wi-Fi checks pass. The owner confirmed automatic migration from 7.3.7 to 7.3.8 on a physical MacBook with RC2. RC3's installer and retention changes still need physical acceptance. See [Offline kernel updates](OFFLINE-UPDATES.md) for the release limitation and test details. A rejected or unsuccessful update leaves a verified fallback. See the acceptance record for tests completed and outstanding physical validation.
+
+## Maintainer commands
+
+The guided command covers everyday use. Advanced options remain available for troubleshooting. Run `mbp132-support --help` for the list. Build the RPM and SRPM on Fedora 45 with `rpmbuild -ta mbp132-support-0.9.0-rc3-final.tar.gz`. The binary RPM is unsigned.

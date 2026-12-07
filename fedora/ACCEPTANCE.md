@@ -4,6 +4,20 @@
 
 Fedora 45 Workstation, MacBookPro13,2, external Samsung T9, kernel 7.3.7-300.fc45.x86_64, eGPU disconnected. Beta 1 matched the three running module build IDs and exposed CS8409/CS42L83 analog playback and capture. Earlier trials confirmed speakers and microphone, Touch Bar, backlights, keyboard, trackpad, Bluetooth, Ethernet and HDMI audio. Beta 1 Wi-Fi reached 262.51/99.71 and 266.31/82.41 Mbps, both with 5 ms latency and smooth Bluetooth mouse operation. These observations belong to the baseline.
 
+## RC2 physical kernel migration · December 6, 2026
+
+**Passed on the owner's MacBookPro13,2 with Fedora Workstation 45.** A normal GNOME Software Restart & Update moved the active MacBook profile from `7.3.7-300.fc45.x86_64` to `7.3.8-300.fc45.x86_64`. Fedora's offline update was followed by one additional normal reboot. The update worker rebuilt the patched drivers without manual reinstallation and then promoted the verified 7.3.8 entry to the permanent GRUB default. The 7.3.7 kernel remained installed as the recovery anchor.
+
+| Check | Physical RC2 result |
+| --- | --- |
+| Runtime fingerprints | `apple_ibridge`, `apple_touchbar` and `snd_hda_codec_cs8409` all reported MATCH. |
+| Audio | Audio playback and microphone worked. The diagnostic report listed the CS8409/CS42L83 analog playback and capture endpoints. |
+| Input and backlights | Touch Bar, display brightness and keyboard backlight worked. |
+| Wi-Fi | Association and connectivity worked. The expected firmware search path and active Wi-Fi service were present. Power saving was off. |
+| Promotion and recovery anchor | `update-check` showed 7.3.8 as kept, the maintenance timer enabled and the saved boot entry set to the 7.3.8 MacBook profile. It listed the retained 7.3.7 recovery kernel. |
+
+This verifies the RC2 migration on the owner's hardware. Actual booting back into 7.3.7 as a recovery exercise and RC3's guided workflow, revised retention policy, and package adoption still need physical checks. The release accepts the extra reboot for offline kernel updates.
+
 ## Before a production release
 
 - [ ] From clean stock Fedora install the RPM and apply. Save a report before and after reboot. Confirm the alternate image has the expected fingerprints for apple_ibridge, apple_touchbar and snd_hda_codec_cs8409, explicit snd_seq and WCC, stock storage drivers and correct board calibration.
@@ -25,4 +39,43 @@ Fedora 45 Workstation, MacBookPro13,2, external Samsung T9, kernel 7.3.7-300.fc4
 | Image assembly | Fedora dracut built and unpacked the 7.3.8 test image. Verified both calibration files, Broadcom binary firmware and WCC, snd_seq, all three module fingerprints, included stock drivers, and binary module-index selection. The workspace supplied a private copy of the kernel module tree in place of the production mount namespace. |
 | Update and recovery | Simulated kernel-install addition, deferred headers and offline transactions, explicit stock selection, compile failure and retry, consumed one-shot, post-boot verification failure and success, pruning, and stock kernel command-line preservation. |
 
-This is an unsigned Fedora 45 release candidate. The build workspace cannot boot the target MacBook or reproduce its EFI, storage, audio, and radio hardware. On-device acceptance remains open, including a normal DNF kernel upgrade and two subsequent boots.
+This is an unsigned Fedora 45 release candidate. The build workspace cannot boot the target MacBook or reproduce its EFI, storage, audio, and radio hardware. The RC2 physical result is recorded above. On-device acceptance of the final RC3 package remains open.
+
+
+## RC2 offline transaction fix
+
+The owner reproduced the RC1 failure after DNF invalidated an offline
+transaction prepared in GNOME Software. Clearing the stale transaction
+manually allowed KEEP to complete. RC2 covers the three offline states,
+declined consent, a replacement transaction, a boot trigger, and unattended
+operation in regression tests. Driver and firmware configuration is unchanged.
+
+In the Fedora 45 build workspace, DNF5 5.4.6.0 prepared an offline
+transaction and invalidated it when upgrading RC1 to RC2. The installed
+RC2 guard preserved it when consent was declined, cleared it after
+explicit consent, allowed the empty state, and left a newly prepared
+valid transaction intact. The RC2 kernel migration was subsequently verified on the physical MacBook, as recorded above. The invalidated-transaction consent branch was tested in the build workspace.
+
+
+## RC3 acceptance
+
+The Fedora 45 updates repository offered 7.3.8-300.fc45.x86_64 when
+this candidate was prepared. The RC2 7.3.7 and 7.3.8 driver build results
+remain applicable to the unchanged build path. RC3 adds interactive terminal tests for installer state transitions and the
+existing offline safety regression suite.
+
+On the physical MacBook, start from updated stock Fedora and verify a
+fresh 7.3.8 trial with no 7.3.7 dependency. Exercise Yes, No and More
+testing, then confirm reset to stock, retry after an abandoned trial,
+and the health and removal menus on a permanent installation. Upgrade
+a previously confirmed RC2 installation and confirm that its default
+and timer are preserved. Exercise a normal Fedora kernel update, a
+failed build, and recovery to the retained kernel. Publication is
+pending physical acceptance.
+
+
+The Fedora 45 build workspace passed 24 automated tests. DNF upgraded
+an RC2 RPM with a confirmed-installation fixture and preserved its
+boot artifacts, records and timer enablement. DNF reported installonly_limit=0 after migration. A separate DNF install resolved RC3 with only
+7.3.8 kernel packages present in the build root's RPM database. These
+package tests did not boot a MacBook.

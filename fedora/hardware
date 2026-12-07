@@ -1,9 +1,9 @@
 #!/usr/bin/bash
-# MacBook T1 Support for Fedora 0.9.0-rc.1
+# MacBook T1 Support for Fedora 0.9.0-rc.3
 set -Eeuo pipefail
 umask 022
-VERSION=0.9.0-rc.1
-TARGET=7.3.7-300.fc45.x86_64
+VERSION=0.9.0-rc.3
+TARGET=
 STATE=/var/lib/mbp132-fedora-alpha6
 UNIT=mbp132-alpha6-keyboard.service
 WIFI_UNIT=mbp132-alpha6-wifi.service
@@ -51,12 +51,57 @@ check_boot_policy(){
     *) fail "Cannot establish Secure Boot state: $sb" ;;
   esac
 }
-check_offline(){
-  local f
-  for f in /system-update /etc/system-update /usr/lib/sysimage/libdnf5/offline/offline-transaction-state.toml; do
-    [[ ! -e $f && ! -L $f ]] || fail 'Offline update state exists. Inspect dnf offline status, finish the transaction in stock Fedora, then retry.'
-  done
+offline_trigger_exists(){
+  [[ -e /system-update || -L /system-update || -e /etc/system-update || -L /etc/system-update ]]
 }
+offline_state_snapshot(){
+  local state=$1
+  [[ -f $state && ! -L $state ]] || return 1
+  stat -c '%d:%i:%s:%y:%z' "$state" && sha256sum -- "$state"
+}
+offline_status(){
+  # DNF5 status checks the transaction's RPM database cookie. A stale and a
+  # pending transaction both return success, so match the C-locale first line.
+  LC_ALL=C timeout 10s dnf5 offline status
+}
+check_offline(){
+  local state=/usr/lib/sysimage/libdnf5/offline/offline-transaction-state.toml
+  local stale='The system has been modified since the offline transaction was prepared. The offline transaction initiated by the following command is no longer valid:'
+  local pending='An offline transaction was initiated by the following command:'
+  local snapshot result answer
+  if [[ ! -e $state && ! -L $state ]] && ! offline_trigger_exists; then return 0; fi
+
+  # This path also runs from kernel-install, where invoking DNF5 can contend
+  # with the parent RPM transaction. Keep the guard and defer to an operator.
+  if [[ ${1:-} != inspect && ${1:-} != offer ]]; then
+    fail 'Offline update state exists. Run mbp132-support preflight from Fedora to inspect it before changing the boot selection.'
+  fi
+
+  snapshot=$(offline_state_snapshot "$state") || fail 'An offline update trigger or unreadable DNF5 state exists. Inspect GNOME Software or dnf5 offline status before proceeding.'
+  result=$(offline_status) || fail 'Could not verify the DNF5 offline transaction. Inspect dnf5 offline status before proceeding.'
+  case ${result%%$'\n'*} in
+    "$pending") fail 'A valid offline update is pending. Finish it from stock Fedora, then retry.' ;;
+    "$stale") ;;
+    *) fail 'DNF5 offline state is incomplete or unrecognized. Inspect dnf5 offline status before proceeding.' ;;
+  esac
+
+  echo 'The package database changed after GNOME Software or DNF5 prepared this offline update. DNF5 says the saved transaction can no longer run.' >&2
+  if offline_trigger_exists; then
+    fail 'An offline boot trigger also exists. Inspect it from stock Fedora before clearing any transaction.'
+  fi
+  [[ ${1:-} == offer && -t 0 ]] || fail 'Run the installer interactively to review cleanup, or inspect dnf5 offline status.'
+  read -r -p 'Delete the stale transaction and its downloaded packages? Type CLEAR STALE to continue: ' answer || fail 'Stale transaction preserved.'
+  [[ $answer == 'CLEAR STALE' ]] || fail 'Stale transaction preserved.'
+
+  # Reclassify after the prompt and require the exact state the operator reviewed.
+  result=$(offline_status) || fail 'Could not recheck the transaction; it was preserved.'
+  [[ ${result%%$'\n'*} == "$stale" && $(offline_state_snapshot "$state") == "$snapshot" ]] &&
+    ! offline_trigger_exists || fail 'Offline update state changed while waiting for consent. Review it again.'
+  LC_ALL=C timeout 30s dnf5 offline clean || fail 'DNF5 reported a cleanup failure. Inspect dnf5 offline status before retrying.'
+  [[ ! -e $state && ! -L $state ]] && ! offline_trigger_exists || fail 'Offline update state remains. Inspect dnf5 offline status before retrying.'
+  echo 'Stale offline transaction cleared. You can prepare the update again in GNOME Software or DNF5.'
+}
+
 stock_boot(){
   if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class.path)=' /proc/cmdline; then
     fail 'Select stock Fedora in GRUB and reboot before recovery.'
@@ -93,7 +138,8 @@ verbose_entry(){
 state_check(){ [[ -d $STATE && ! -L $STATE && -f $STATE/entry-id && -f $STATE/original-id ]] || fail 'No staged trial found.'; }
 ids(){
   state_check; ID=$(cat "$STATE/entry-id"); ORIGINAL=$(cat "$STATE/original-id")
-  [[ $ID =~ ^[a-zA-Z0-9._-]+-mbp132-alpha6$ && $ORIGINAL =~ ^[a-zA-Z0-9._-]+$ && $ORIGINAL != *-mbp132-alpha* ]] || fail 'Invalid recorded boot entry.'
+  [[ $ORIGINAL =~ ^[a-zA-Z0-9._-]+$ && $ID == "$ORIGINAL-$TAG" ]] || fail 'Invalid recorded boot entry.'
+  TARGET=$(anchor_kernel "$STATE") || fail 'Cannot identify the recorded kernel.'
   ENTRY=/boot/loader/entries/$ID.conf; IMG=/boot/initramfs-$TARGET-$TAG.img
 }
 stock_modules(){
@@ -365,7 +411,12 @@ write_entry(){
   if command -v restorecon >/dev/null; then restorecon "$IMG" "$ENTRY" "/etc/systemd/system/$UNIT" "/etc/systemd/system/$WIFI_UNIT"; fi
 }
 trial(){
-  [[ $K == "$TARGET" ]] || fail "Requires running kernel $TARGET (found $K). No automatic kernel change."
+  valid_release "$K" || fail 'Start from a normal Fedora 45 x86_64 kernel.'
+  local pkg ans
+  for pkg in kernel-core kernel-modules-core kernel-modules kernel-modules-extra; do
+    rpm -q "$pkg-$K" >/dev/null || fail "The running kernel is missing $pkg. Complete Fedora updates and restart."
+  done
+  TARGET=$K
   if [[ -e /var/lib/mbp132-fedora-alpha3 ]] || compgen -G '/boot/loader/entries/*-mbp132-alpha3.conf' >/dev/null; then
     fail 'An older Alpha 3 trial exists. Use its status and rollback commands before switching.'
   fi
@@ -384,10 +435,11 @@ trial(){
     echo 'Earlier trials are retained unchanged as separate recovery options.'
   fi
   recover_failed_trial
+  TARGET=$K
   [[ ! -e $FW && ! -L $FW && ! -e /etc/systemd/system/$WIFI_UNIT && ! -L /etc/systemd/system/$WIFI_UNIT && ! -e /etc/systemd/system/multi-user.target.wants/$WIFI_UNIT && ! -L /etc/systemd/system/multi-user.target.wants/$WIFI_UNIT ]] || fail 'Wi-Fi trial paths already exist.'
   [[ ! -e $STATE && ! -e /etc/systemd/system/$UNIT && ! -L /etc/systemd/system/$UNIT ]] || fail 'Previous trial exists; use Rollback first.'
   [[ ! -e /etc/systemd/system/multi-user.target.wants/$UNIT && ! -L /etc/systemd/system/multi-user.target.wants/$UNIT ]] || fail 'Existing unit link; stop.'
-  local orig source current_id image free rootfree wifi_dev mac
+  local orig source free rootfree wifi_dev mac
   [[ $(cat /sys/bus/pci/devices/0000:02:00.0/vendor) == 0x14e4 && $(cat /sys/bus/pci/devices/0000:02:00.0/device) == 0x43ba && $(cat /sys/bus/pci/devices/0000:02:00.0/subsystem_vendor) == 0x106b && $(cat /sys/bus/pci/devices/0000:02:00.0/subsystem_device) == 0x0157 ]] || fail 'BCM43602 PCI board does not match verified MacBookPro13,2 target.'
   local -a wifi_devs=(/sys/bus/pci/devices/0000:02:00.0/net/*)
   local previous_nv=/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.txt
@@ -426,7 +478,7 @@ trial(){
   [[ $orig != *-mbp132-alpha1 && $orig != *-mbp132-alpha2 && $orig != *-mbp132-alpha3 && $orig != *-mbp132-alpha4 && $orig != *-mbp132-alpha5 && $orig != *-mbp132-alpha6 ]] || fail 'Saved entry is a previous trial. Boot stock Fedora first.'
   [[ -z $(getenvval next_entry) ]] || fail 'Another one-shot boot is already scheduled.'
   ORIGINAL=$orig
-  stock_files
+  (stock_files) || fail 'Restart into the current stock Fedora default after applying updates, then try again.'
   source=/boot/loader/entries/$ORIGINAL.conf
   if grep -Eq '(^|[[:space:]])(firmware_class\.path|mbp132_trial)=' "$source" /proc/cmdline; then fail 'Existing custom firmware path; refusing to override.'; fi
   if grep -q '\$kernelopts' "$source"; then fail 'BLS uses indirect kernelopts; cannot verify trial options.'; fi
@@ -443,22 +495,24 @@ trial(){
   echo 'No stock module, normal initramfs, EFI file, firmware blob, saved network or Bluetooth configuration will be replaced.
   Trial includes community BCM43602 calibration and runtime NetworkManager power saving defaults.'
   echo 'Trial is one boot; the installer, build dependencies and inactive boot entry remain until rollback.'
+  echo 'Hardware to test: Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone.'
   echo 'The trial builds an Apple CS8409 audio module for this kernel. Start muted; test through GNOME only at low volume. Never use raw ALSA playback.'
-  read -r -p 'Connect power, disconnect eGPU, and continue with installation? [y/N] ' ans || ans=n
+  read -r -p 'Connect power. Prepare the one-reboot trial? [y/N] ' ans || ans=n
   [[ $ans == [yY] ]] || fail 'Cancelled.'
   local staged
   staged=$(mktemp -d "${STATE}.new.XXXXXXXX")
   printf '%s\n' "$ID" > "$staged/entry-id"; printf '%s\n' "$ORIGINAL" > "$staged/original-id"
+  printf '%s\n' "$K" > "$staged/kernel"
   mv -T -- "$staged" "$STATE"
-  # Protect the utility in the solver while its exact kernel dependencies
-  # anchor the stock recovery kernel and module packages.
+  enable_retention
+  # Keep the utility available while it owns the trial and recovery files.
   printf '%s\n' mbp132-support > /etc/dnf/protected.d/mbp132-support-active.conf
   local LOG="$STATE/build.log"; touch "$LOG"; chmod 0644 "$LOG"
   exec > >(tee -a "$LOG") 2>&1
   work=$(mktemp -d /var/tmp/mbp132-alpha6.XXXXXXXX); chmod 0755 "$work"
   trap 'rc=$?; if ((rc)); then if [[ $(getenvval next_entry 2>/dev/null || true) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry || true; fi; echo "Build stopped. Normal boot untouched unless explicitly armed. Use Rollback to remove staging. Log: $STATE/build.log"; fi; rm -rf -- "$work"; exit "$rc"' EXIT
   echo 'Stage 1/5: exact kernel headers and build tools'
-  local pkg; local -a missing=()
+  local -a missing=()
   for pkg in "kernel-devel-$K" gcc make git elfutils-libelf-devel openssl-devel dwarves binutils dracut kmod util-linux alsa-utils iw usbutils akmods rpm-build kmodtool redhat-rpm-config cpio xz zstd; do
     rpm -q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
   done
@@ -504,7 +558,7 @@ WIFI_SERVICE
   [[ $(getenvval next_entry) == "$ID" && $(getenvval saved_entry) == "$ORIGINAL" ]] || fail 'Could not verify one-time boot selection.'
   echo 'Trial ready. Normal default preserved. A subsequent reboot should return to normal Fedora.'
   echo 'Test Touch Bar, both backlights, Wi-Fi, and speakers and mic through GNOME. Begin muted and keep volume low; no direct ALSA playback or suspend tests yet.'
-  echo 'After trial, run this installer again and choose report, Keep, or Rollback.'
+  echo 'After testing, run mbp132-support again to continue.'
   read -r -p 'Reboot into trial now? [y/N] ' ans || ans=n
   if [[ $ans == [yY] ]]; then sync; systemctl reboot; else echo 'One-shot trial remains armed for the next reboot.'; fi
 }
@@ -532,7 +586,8 @@ keep(){
   running_health
   echo 'This keeps the tested alternate boot image as the GRUB default for this kernel. Normal Fedora remains selectable.'
   echo 'Keeping enables automatic builds and verified one-boot trials for future Fedora kernels.'
-  confirm 'Only continue if the trial boots reliably and all five hardware fixes work acceptably.' KEEP
+  if [[ ${1:-} != confirmed ]]; then confirm 'Only continue if the trial boots reliably and the hardware fixes work acceptably.' KEEP; fi
+  enable_retention
   [[ -z $(getenvval next_entry) || $(getenvval next_entry) == "$ID" ]] || fail 'Another one-time boot is scheduled.'
   [[ $(getenvval saved_entry) == "$ORIGINAL" || $(getenvval saved_entry) == "$ID" ]] || fail 'Saved default changed since staging.'
   check_offline
@@ -557,22 +612,28 @@ rollback(){
   local saved
   saved=$(getenvval saved_entry)
   [[ $saved =~ ^[a-zA-Z0-9._-]+$ && -f /boot/loader/entries/$saved.conf ]] || fail 'Cannot identify the saved boot entry. Inspect GRUB before cleanup.' 
-  confirm 'Restore normal Fedora and remove trial boot files? Build dependencies remain installed.' ROLLBACK
+  if [[ ${1:-} != confirmed ]]; then confirm 'Restore normal Fedora and remove trial boot files? Build dependencies remain installed.' ROLLBACK; fi
   remove_updates
-  if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
+  local next
+  next=$(getenvval next_entry)
+  if [[ $next == "$ID" || ( -f $STATE/remove-on-stock && $next == "$ORIGINAL" ) ]]; then
+    grub2-editenv /boot/grub2/grubenv unset next_entry
+  fi
   if [[ $(getenvval saved_entry) == "$ID" ]]; then grub2-set-default "$ORIGINAL"; [[ $(getenvval saved_entry) == "$ORIGINAL" ]] || fail 'Normal default restoration not verified.'; fi
   rm -f -- "/etc/systemd/system/multi-user.target.wants/$UNIT" "/etc/systemd/system/multi-user.target.wants/$WIFI_UNIT"
   rm -f "/etc/systemd/system/$UNIT" "/etc/systemd/system/$WIFI_UNIT"; systemctl daemon-reload
   rm -f /run/NetworkManager/conf.d/99-mbp132-alpha6-wifi.conf
   rm -rf -- "$FW"
-  rm -f -- "$ENTRY" "$IMG" /etc/dnf/protected.d/mbp132-support-active.conf; rm -rf -- "$STATE"
+  rm -f -- "$ENTRY" "$IMG" /etc/dnf/protected.d/mbp132-support-active.conf
+  disable_retention
+  rm -rf -- "$STATE"
   echo 'Rollback complete. Reboot to unload trial drivers. Saved brightness preferences and packages may remain.'
 }
 retry(){
   stock_boot; ids
-  [[ $K == "$TARGET" ]] || fail 'Wrong running kernel.'
+  stock_files
   [[ -f $STATE/ready && -f $ENTRY && ! -L $ENTRY && -s $IMG && ! -L $IMG ]] || fail 'No completed trial.'
-  [[ ! -e $STATE/kept && -f /boot/loader/entries/$ORIGINAL.conf && $(getenvval saved_entry) == "$ORIGINAL" && -z $(getenvval next_entry) ]] || fail 'Unexpected boot selection; normal Fedora must be the saved default.'
+  trial_boot_selection
   grep -Eq "^initrd[[:space:]].*/initramfs-${TARGET//./\\.}-$TAG\\.img([[:space:]]|$)" "$ENTRY" || fail 'Trial entry does not reference the expected image.'
   local temp
   temp=$(mktemp /boot/loader/entries/.mbp132-verbose.XXXXXXXX)
@@ -580,24 +641,36 @@ retry(){
   if ! chmod --reference="$ENTRY" "$temp" || ! cp -p -- "$ENTRY" "$STATE/entry-before-verbose.conf"; then rm -f -- "$temp"; fail 'Cannot prepare trial entry.'; fi
   mv -f -- "$temp" "$ENTRY"
   if command -v restorecon >/dev/null; then restorecon "$ENTRY"; fi
+  arm_initial_trial
+  echo 'Verbose output is enabled for the next boot. Photograph the last visible lines if boot hangs.'
+}
+trial_boot_selection(){
+  local saved next
+  saved=$(getenvval saved_entry); next=$(getenvval next_entry)
+  [[ ! -e $STATE/kept && $saved == "$ORIGINAL" && ( -z $next || $next == "$ID" ) ]] || fail 'The original Fedora entry must be the saved default, with no unrelated one-time boot scheduled.'
+}
+arm_initial_trial(){
   check_offline
   stock_files
+  [[ -f $STATE/ready && -f $ENTRY && ! -L $ENTRY && -s $IMG && ! -L $IMG ]] || fail 'No completed trial.'
+  awk -v img="/${IMG##*/}" '$1=="initrd" {for(i=2;i<=NF;i++) if($i==img) found=1} END{exit !found}' "$ENTRY" || fail 'Trial entry does not reference the expected image.'
+  trial_boot_selection
   grub2-reboot "$ID"
   if [[ $(getenvval next_entry) != "$ID" || $(getenvval saved_entry) != "$ORIGINAL" ]]; then
     if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
     fail 'Could not verify one-time boot selection.'
   fi
   sync
-  echo 'Verbose trial ready for next reboot. No download or compilation performed.'
-  echo 'Normal Fedora remains the default. Photograph the last visible lines if boot hangs.'
+  echo 'One test boot is scheduled. The original Fedora entry remains the default.'
 }
 
 # The automatic worker sources the same build and verification functions.
 source /usr/libexec/mbp132-support/updates-lib
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
+source /usr/libexec/mbp132-support/workflow
 SELF=$(readlink -f "$0")
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.1' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
+  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
   exit 0
 fi
 if (( EUID != 0 )); then exec sudo bash "$SELF" "$@"; fi
@@ -610,16 +683,19 @@ MODE=${1:-menu}
 if [[ $MODE == status || $MODE == report || $MODE == testing ]]; then
   if [[ -f $BASE_STATE/updates/$K/ready ]]; then STATE=$BASE_STATE/updates/$K; fi
 fi
-if [[ $MODE == menu ]]; then
-  echo "MacBook T1 Support for Fedora $VERSION"; echo '1. Build & test five fixes (one-time reboot)'; echo '2. Keep tested fixes (same kernel)'; echo '3. Rollback/remove'; echo '4. Collect diagnostic report'; echo '5. Re-arm existing trial (verbose boot; no rebuild)'; echo '0. Exit'; read -r -p 'Choose: ' MODE
-fi
 case "$MODE" in
-  1|test|install|prepare|2|keep|3|rollback|5|retry)
+  1|test|install|prepare|2|keep|3|rollback|5|retry|menu)
     exec 9>/run/mbp132-fedora-installer.lock
     flock -n 9 || fail 'Another installer operation is running.' ;;
 esac
 case "$MODE" in
-  1|test|install|prepare|2|keep|5|retry|preflight) base_check; check_offline; check_boot_policy ;;
-  3|rollback) check_offline ;;
+  menu) guided_workflow ;;
+  1|test|install|prepare) base_check; check_boot_policy; check_offline offer; trial ;;
+  2|keep) base_check; check_boot_policy; check_offline offer; keep ;;
+  3|rollback) stock_boot; base_check; check_offline offer; rollback ;;
+  4|report|status|testing) report ;;
+  5|retry) base_check; check_boot_policy; check_offline offer; retry ;;
+  preflight) base_check; check_boot_policy; valid_release "$K" || fail 'Requires a normal Fedora 45 x86_64 kernel.'; check_offline inspect; echo "PASS: supported layout and running kernel $K." ;;
+  0|exit) exit 0 ;;
+  *) fail 'Unknown option' ;;
 esac
-case "$MODE" in 1|test|install|prepare) trial;; 2|keep) keep;; 3|rollback) rollback;; 4|report|status|testing) report;; 5|retry) retry;; preflight) [[ $K == "$TARGET" ]] || fail "Requires $TARGET"; echo "PASS: target model, Fedora and boot layout. Full dependency and hardware checks run during test.";; 0|exit) exit 0;; *) fail 'Unknown option';; esac

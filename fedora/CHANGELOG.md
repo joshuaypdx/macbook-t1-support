@@ -1,3 +1,17 @@
+# 0.9.0 RC3 · Fedora 45
+
+- Guide setup, trial approval, another test boot, diagnostics and rollback through `mbp132-support`.
+- Display installed health and test options without reinstallation or repeated approval.
+- Stage the running normal Fedora 45 kernel and remember its recovery entry. Preserve RC1 and RC2 anchors and automatic maintenance across RPM upgrades.
+- Record the successful RC2 physical 7.3.7 to 7.3.8 migration and the accepted extra reboot after an offline kernel update.
+- Maintain RC2 offline consent and safeguards. Leave pinned driver sources, firmware configuration, and module build and verification commands intact.
+
+# 0.9.0 RC2 · Fedora 45
+
+- Detect DNF5 transactions invalidated by a package database change. Offer to discard the stale transaction and its cached downloads only with explicit interactive consent.
+- Preserve valid pending updates and stop on ambiguous state or an existing offline boot trigger. Recheck status and file identity immediately before cleanup.
+- Cover absent, valid pending, and invalidated transactions in regression tests, including cancellation and replacement while waiting for consent.
+
 # 0.9.0 RC1 · Fedora 45
 
 - Adopt the Ubuntu 0.6.1 command name, opt-in apply, preflight, diagnostics and remove workflow and original license. Ubuntu uses DKMS, APT update monitoring, multiple hardware profiles and a fixed fallback. Fedora keeps Beta 1's narrower USB-only profile, private dracut module overlay, one-shot GRUB trial and explicit keep. Ubuntu repair/protect semantics do not apply to this Fedora build.

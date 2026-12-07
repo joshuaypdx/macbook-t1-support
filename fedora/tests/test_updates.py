@@ -1,6 +1,7 @@
 """Exercise the installed worker's state transitions with a temporary boot tree."""
 import hashlib
 import os
+import pty
 from pathlib import Path
 import re
 import subprocess
@@ -31,7 +32,7 @@ class UpdateTests(unittest.TestCase):
         def sandbox(source):
             # Redirect all absolute data paths used by the scripts. OS and GRUB
             # probes below are fixtures; the production worker stays unmodified.
-            return re.sub(r'(?<![\w$])/(system-update|etc|boot|var|run|sys|proc|usr/(?:libexec|src|lib/firmware))(?=/|\b)',
+            return re.sub(r'(?<![\w$])/(system-update|etc|boot|var|run|sys|proc|usr/(?:libexec|src|lib/firmware|lib/sysimage))(?=/|\b)',
                           lambda m: str(self.root) + m[0], source)
 
         (self.lib/'updates-lib').write_text(sandbox((SRC/'updates-lib').read_text()))
@@ -144,12 +145,112 @@ build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo
         self.call('scan', ok=False)
         self.assertFalse((self.root/'next_entry').exists())
 
+    def offline_check(self, state=None, consent=None, replacement=None, trigger=False, mode="offer"):
+        path = self.root/'usr/lib/sysimage/libdnf5/offline/offline-transaction-state.toml'
+        status_file = self.root/'offline-status'
+        if state is not None:
+            self.write(path, 'fixture transaction')
+            self.write(status_file, state)
+        if trigger:
+            (self.root/'system-update').symlink_to(self.root/'foreign-updater')
+        dnf = self.bin/'dnf5'
+        dnf.write_text("""#!/bin/sh
+set -eu
+test "$LC_ALL" = C
+echo "$2" >> "$FIXTURE/dnf-calls"
+case "$2" in
+  status)
+    cat "$FIXTURE/offline-status"
+    if [ -n "$REPLACEMENT" ]; then
+      printf '%s\n' "$REPLACEMENT" > "$FIXTURE/offline-status"
+    fi
+    ;;
+  clean) rm -- "$OFFLINE_STATE" ;;
+  *) exit 1 ;;
+esac
+""")
+        dnf.chmod(0o755)
+        env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', FIXTURE=str(self.root),
+                   OFFLINE_STATE=str(path), REPLACEMENT=replacement or '')
+        command = ['bash', '-ec', 'source "$1"; check_offline "$2"', 'test',
+                   str(self.lib/'hardware'), mode]
+        if consent is None:
+            result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, timeout=10)
+        else:
+            master, slave = pty.openpty()
+            try:
+                os.write(master, (consent+'\n').encode())
+                result = subprocess.run(command, env=env, stdin=slave,
+                                        capture_output=True, text=True, timeout=10)
+            finally:
+                os.close(slave)
+                os.close(master)
+        call_log = self.root/'dnf-calls'
+        return result, path, call_log.read_text().splitlines() if call_log.exists() else []
+
+    def test_no_offline_transaction(self):
+        result, path, calls = self.offline_check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(path.exists())
+        self.assertEqual(calls, [])
+
+    def test_valid_pending_transaction_never_offers_cleanup(self):
+        result, path, calls = self.offline_check(
+            'An offline transaction was initiated by the following command:', 'CLEAR STALE')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('valid offline update is pending', result.stderr)
+        self.assertTrue(path.exists())
+        self.assertEqual(calls, ['status'])
+
+    def test_stale_transaction_clears_with_explicit_consent(self):
+        result, path, calls = self.offline_check(self.STALE, 'CLEAR STALE')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(path.exists())
+        self.assertEqual(calls, ['status', 'status', 'clean'])
+
+    def test_stale_transaction_preserved_when_declined(self):
+        result, path, calls = self.offline_check(self.STALE, 'no')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(path.exists())
+        self.assertEqual(calls, ['status'])
+
+    def test_stale_transaction_preserved_if_replaced_while_waiting(self):
+        result, path, calls = self.offline_check(
+            self.STALE, 'CLEAR STALE',
+            replacement='An offline transaction was initiated by the following command:')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(path.exists())
+        self.assertEqual(calls, ['status', 'status'])
+
+    def test_stale_transaction_preserved_with_boot_trigger(self):
+        result, path, calls = self.offline_check(self.STALE, 'CLEAR STALE', trigger=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(path.exists())
+        self.assertEqual(calls, ['status'])
+
+    def test_automatic_hook_does_not_invoke_dnf(self):
+        result, path, calls = self.offline_check(self.STALE, mode='')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(path.exists())
+        self.assertEqual(calls, [])
+
+    STALE = ('The system has been modified since the offline transaction was prepared. '
+             'The offline transaction initiated by the following command is no longer valid:')
+
     def test_unrelated_default_and_foreign_release(self):
         self.write('saved_entry', 'another-entry')
         self.call('add', NEW)
         self.call('add', '7.4.0-1.fc46.x86_64')
         self.assertEqual(self.saved(), 'another-entry')
         self.assertFalse(self.candidate.exists())
+
+    def test_stock_cleanup_request_suspends_automatic_staging(self):
+        (self.state/'remove-on-stock').touch()
+        self.call('add', NEW)
+        self.assertEqual(self.saved(), self.new_id)
+        self.assertFalse(self.candidate.exists())
+        self.assertFalse((self.root/'next_entry').exists())
 
     def test_prune_leaves_anchor_and_stock(self):
         self.call('add', NEW)

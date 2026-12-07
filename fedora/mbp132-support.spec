@@ -1,18 +1,18 @@
 Name:           mbp132-support
 Version:        0.9.0
-Release:        0.1.rc1%{?dist}
+Release:        0.3.rc3.1%{?dist}
 Summary:        Guided Fedora hardware trial and recovery for MacBookPro13,2
 License:        MIT
 URL:            https://github.com/joshuaypdx/macbook-t1-support
-Source0:        %{name}-%{version}.tar.gz
+Source0:        %{name}-%{version}-rc3-final.tar.gz
 ExclusiveArch:  x86_64
 BuildArch:      noarch
 BuildRequires:  python3
 Requires:       fedora-release-common = 45
-Requires:       kernel-core(x86-64) = 7.3.7-300.fc45
-Requires:       kernel-modules(x86-64) = 7.3.7-300.fc45
-Requires:       kernel-modules-core(x86-64) = 7.3.7-300.fc45
-Requires:       kernel-modules-extra(x86-64) = 7.3.7-300.fc45
+Requires:       kernel-core(x86-64)
+Requires:       kernel-modules(x86-64)
+Requires:       kernel-modules-core(x86-64)
+Requires:       kernel-modules-extra(x86-64)
 Requires:       bash coreutils sudo mokutil pciutils usbutils iw alsa-utils
 Requires:       grub2-tools grub2-tools-minimal grub2-tools-extra dracut kmod
 Requires:       util-linux util-linux-core systemd NetworkManager dnf5
@@ -33,9 +33,10 @@ Installing the utility alone does not apply the hardware profile.
 %build
 
 %install
-mkdir -p %{buildroot}/etc/dnf/protected.d
+mkdir -p %{buildroot}/etc/dnf/{protected.d,libdnf5.conf.d}
 install -Dm0755 mbp132-support %{buildroot}%{_bindir}/mbp132-support
 install -Dm0755 hardware %{buildroot}%{_libexecdir}/mbp132-support/hardware
+install -Dm0644 workflow %{buildroot}%{_libexecdir}/mbp132-support/workflow
 install -Dm0755 99-zz-mbp132-support.install %{buildroot}%{_prefix}/lib/kernel/install.d/99-zz-mbp132-support.install
 
 install -Dm0755 updates %{buildroot}%{_libexecdir}/mbp132-support/updates
@@ -47,25 +48,30 @@ done
 %check
 bash -n updates
 bash -n updates-lib
-python3 tests/test_updates.py
+python3 -m unittest discover -s tests
+bash -n workflow
 bash -n hardware
 bash -n mbp132-support
 bash -n 99-zz-mbp132-support.install
-bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.1'
+bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.3'
 
 %pre
 if [ "$1" -gt 1 ]; then
     prev=$(rpm -q --qf '%%{VERSION}-%%{RELEASE}\n' mbp132-support) || exit 1
     case "$prev" in
-        0.8.0-0.1.beta.fc45|0.9.0-0.1.rc1.fc45) ;;
+        0.8.0-0.1.beta.fc45|0.9.0-0.1.rc1.fc45|0.9.0-0.2.rc2.fc45|0.9.0-0.3.rc3.fc45|0.9.0-0.3.rc3.1.fc45) ;;
         *) echo "Unreviewed installed version $prev. Recover using that version before upgrading." >&2; exit 1 ;;
     esac
 fi
 
 %post
-# Adopt Beta 1 state with no changes to its BLS entry, image or firmware.
+# Install retention for existing deployments before releasing the old RPM dependencies.
 if [ -d /var/lib/mbp132-fedora-alpha6 ]; then
     printf '%%s\n' mbp132-support > /etc/dnf/protected.d/mbp132-support-active.conf
+    path=/etc/dnf/libdnf5.conf.d/95-mbp132-retain-kernels.conf
+    if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+        (set -C; printf '# Managed by mbp132-support while a boot profile exists.\n[main]\ninstallonly_limit=0\n' > "$path")
+    fi
 fi
 
 %preun
@@ -82,7 +88,7 @@ fi
 %dir /etc/dnf/protected.d
 %ghost %config(missingok,noreplace) /etc/dnf/protected.d/mbp132-support-active.conf
 %license LICENSE
-%doc README.md RECOVERY.md CHANGELOG.md NOTICE.md ACCEPTANCE.md
+%doc README.md RECOVERY.md CHANGELOG.md NOTICE.md ACCEPTANCE.md OFFLINE-UPDATES.md
 %{_unitdir}/mbp132-updates.service
 %{_unitdir}/mbp132-updates.timer
 %{_bindir}/mbp132-support
@@ -90,5 +96,14 @@ fi
 %{_prefix}/lib/kernel/install.d/99-zz-mbp132-support.install
 
 %changelog
+* Sun Dec 06 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.3.rc3.1
+- Record the physical RC2 kernel migration and document the offline update reboot.
+
+* Sun Dec 06 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.3.rc3
+- Add guided setup, trial confirmation, recovery and maintenance. Use the running Fedora kernel for fresh trials.
+
+* Sun Dec 06 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.2.rc2
+- Distinguish DNF5 pending and invalidated offline updates and offer consent-based cleanup.
+
 * Sun Dec 06 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.1.rc1
 - Package the Fedora 45 kernel-specific trial, update checks and stock recovery.

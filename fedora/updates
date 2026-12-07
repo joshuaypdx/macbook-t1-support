@@ -21,6 +21,8 @@ if [[ $event == remove ]]; then
   exit 0
 fi
 
+[[ ! -e $BASE_STATE/remove-on-stock ]] || exit 0
+
 # A successful boot can promote only its own armed image. If health checks
 # fail or association takes time, GRUB still has a previously working default.
 if [[ $event == scan ]] && valid_release "$running" && [[ -f $BASE_STATE/updates/$running/attempted && $(cat "$BASE_STATE/current" 2>/dev/null || true) != "$running" ]] &&
@@ -46,7 +48,7 @@ else
   fail 'Unknown update operation.'
 fi
 valid_release "$k" || exit 0
-baseline=7.3.7-300.fc45.x86_64
+baseline=$(anchor_kernel "$BASE_STATE") || fail 'Initial recovery kernel is not recorded.'
 [[ $k != "$baseline" && $(printf '%s\n' "$baseline" "$k" | sort -V | tail -1) == "$k" ]] || exit 0
 K=$k; TARGET=$K; STATE=$BASE_STATE/updates/$K; ORIGINAL=$mid-$K
 ID=$ORIGINAL-$TAG; ENTRY=/boot/loader/entries/$ID.conf; IMG=/boot/initramfs-$K-$TAG.img

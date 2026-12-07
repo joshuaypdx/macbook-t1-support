@@ -2,6 +2,47 @@
 # Sourced by hardware and the update worker. All boot writes share one lock.
 valid_release(){ [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc45\.x86_64$ ]]; }
 
+anchor_kernel(){
+  local dir=$1 id k
+  [[ -d $dir && ! -L $dir && -r $dir/original-id ]] || return 1
+  id=$(cat "$dir/original-id")
+  # Fedora's BLS id ends in the kernel version. RC1 and RC2 did not
+  # persist this separately, so derive it from their recorded entry.
+  [[ $id =~ ^[a-zA-Z0-9._-]+-([0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc45\.x86_64)$ ]] || return 1
+  k=${BASH_REMATCH[1]}
+  if [[ -e $dir/kernel || -L $dir/kernel ]]; then
+    [[ -f $dir/kernel && ! -L $dir/kernel && $(cat "$dir/kernel") == "$k" ]] || return 1
+  fi
+  printf '%s\n' "$k"
+}
+
+retention_settings(){
+  printf '# Managed by mbp132-support while a boot profile exists.\n[main]\ninstallonly_limit=0\n'
+}
+retention_path=/etc/dnf/libdnf5.conf.d/95-mbp132-retain-kernels.conf
+retention_active(){
+  local settings
+  settings=$(LC_ALL=C dnf5 --dump-main-config) || return 1
+  grep -Fx 'installonly_limit = 0' <<< "$settings" >/dev/null
+}
+enable_retention(){
+  local created=0
+  if [[ ! -e $retention_path && ! -L $retention_path ]]; then
+    install -d -m 0755 "${retention_path%/*}"
+    (set -o noclobber; retention_settings > "$retention_path") || fail 'Could not create Fedora kernel retention policy.'
+    created=1
+  fi
+  if ! retention_active; then
+    if (( created )); then disable_retention; fi
+    fail 'Fedora kernel pruning is enabled by a DNF setting. Set installonly_limit=0 before continuing.'
+  fi
+}
+disable_retention(){
+  if [[ -f $retention_path && ! -L $retention_path ]] && retention_settings | cmp -s - "$retention_path"; then
+    rm -f -- "$retention_path"
+  fi
+}
+
 rootargs(){ awk '{for(i=1;i<=NF;i++) if($i ~ /^(root|rootflags)=/) print $i}' "$1" | sort; }
 
 prepare_stock_options(){
@@ -61,9 +102,10 @@ enable_updates(){
 }
 
 fallback_id(){
-  local baseline current
+  local baseline current anchor
+  anchor=$(anchor_kernel "$BASE_STATE") || fail 'Initial recovery kernel is not recorded.'
   baseline=$(cat "$BASE_STATE/entry-id")
-  [[ $baseline =~ ^[a-zA-Z0-9._-]+-mbp132-alpha6$ && -s /boot/loader/entries/$baseline.conf && -s /boot/initramfs-7.3.7-300.fc45.x86_64-$TAG.img && -s /boot/vmlinuz-7.3.7-300.fc45.x86_64 ]] || fail 'Initial known-good boot files unavailable.'
+  [[ $baseline =~ ^[a-zA-Z0-9._-]+-mbp132-alpha6$ && -s /boot/loader/entries/$baseline.conf && -s /boot/initramfs-$anchor-$TAG.img && -s /boot/vmlinuz-$anchor ]] || fail 'Initial known-good boot files unavailable.'
   if [[ -f $BASE_STATE/current ]]; then
     current=$(cat "$BASE_STATE/current")
     if valid_release "$current" && [[ -f $BASE_STATE/updates/$current/kept ]]; then

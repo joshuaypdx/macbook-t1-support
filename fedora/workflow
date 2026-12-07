@@ -1,0 +1,169 @@
+# shellcheck shell=bash
+# Customer workflow. The backend holds the same lock as the update worker.
+on_profile(){
+  grep -Eq '(^|[[:space:]])mbp132_trial=alpha6([[:space:]]|$)' /proc/cmdline
+}
+ask(){
+  local answer
+  read -r -p "$1 [y/N] " answer && [[ $answer == [yY] || $answer == [yY][eE][sS] ]]
+}
+offer_reboot(){
+  if ask 'Restart now?'; then sync; systemctl reboot; fi
+}
+hardware_tests(){
+  printf '%s\n'     'Try the Touch Bar, keyboard backlight and display brightness.'     'Connect to Wi-Fi. Test speakers and microphone in GNOME Sound. Start muted and raise the volume slightly.'
+}
+guided_report(){
+  echo "Saved boot entry: $(getenvval saved_entry)"
+  echo "One-time boot entry: $(getenvval next_entry)"
+  systemctl is-enabled mbp132-updates.timer || true
+  if ! retention_active; then echo 'DNF can prune older kernels. Review the retention setting.'; fi
+  if valid_release "$K" && [[ -f $BASE_STATE/updates/$K/ready ]]; then
+    (STATE=$BASE_STATE/updates/$K; report)
+  else
+    report
+  fi
+}
+schedule_stock_cleanup(){
+  base_check
+  check_offline offer
+  ids; stock_files
+  local next
+  next=$(getenvval next_entry)
+  [[ -z $next || $next == "$ID" || $next == "$ORIGINAL" ]] || fail 'Another one-time boot is scheduled.'
+  # Keep the marker while rebooting so the update worker cannot promote or
+  # schedule another profile before the customer returns for cleanup.
+  touch "$STATE/remove-on-stock"
+  if ! grub2-reboot "$ORIGINAL" || [[ $(getenvval next_entry) != "$ORIGINAL" ]]; then
+    rm -f -- "$STATE/remove-on-stock"
+    fail 'Could not schedule the original Fedora entry. Select it in GRUB, then run mbp132-support again.'
+  fi
+  echo 'The next boot will use original Fedora. Run mbp132-support again after restarting to finish cleanup.'
+  offer_reboot
+}
+guided_remove(){
+  if on_profile; then
+    schedule_stock_cleanup
+  else
+    base_check
+    check_offline offer
+    rollback confirmed
+    echo 'MacBook hardware support removed. You can uninstall the utility in your package manager if desired.'
+  fi
+}
+guided_trial(){
+  local verified=no choice
+  ids
+  [[ $K == "$TARGET" && -s $IMG && -s $ENTRY ]] || fail 'This boot could not be matched to the staged trial. Select stock Fedora for recovery.'
+  if (running_health); then
+    verified=yes
+    echo 'The trial drivers, audio endpoints and Wi-Fi passed verification.'
+  else
+    echo 'Driver verification is incomplete. Connect to Wi-Fi and run mbp132-support again to recheck, or use a recovery choice below.'
+  fi
+  hardware_tests
+  printf '%s\n' 'Did the hardware work correctly?' '1. Yes, keep hardware support and enable automatic kernel maintenance'     '2. No, return to original Fedora and remove the trial' '3. More testing, schedule another one-reboot trial' '0. Exit'
+  read -r -p 'Choose: ' choice || return 0
+  case $choice in
+    1|[yY]|[yY][eE][sS])
+      [[ $verified == yes ]] || fail 'The running trial must pass verification before it can be kept.'
+      base_check; check_boot_policy; check_offline offer; keep confirmed ;;
+    2|[nN]|[nN][oO]) guided_remove ;;
+    3) base_check; check_boot_policy; check_offline offer; arm_initial_trial; offer_reboot ;;
+    0|'') return 0 ;;
+    *) fail 'Choose 1, 2, 3 or 0.' ;;
+  esac
+}
+guided_recovery(){
+  local choice
+  ids
+  if [[ $(getenvval next_entry) == "$ID" ]]; then
+    echo 'A temporary test boot is scheduled.'
+  elif [[ -f $STATE/ready ]]; then
+    echo 'The earlier trial is no longer running. Fedora is back on its stock profile.'
+  else
+    echo 'An earlier build stopped before its trial could be prepared.'
+  fi
+  printf '%s\n' '1. Retry the trial' '2. Save diagnostics' '3. Remove trial files' '0. Exit'
+  read -r -p 'Choose: ' choice || return 0
+  case $choice in
+    1) base_check; check_boot_policy; check_offline offer
+       if [[ -f $STATE/ready ]]; then
+         retry
+         offer_reboot
+       elif (recover_failed_trial); then
+         echo 'Retrying preparation. The previous log was archived.'
+         trial
+       else
+         echo 'Choose Remove trial files before preparing a new trial.' >&2
+         return 1
+       fi ;;
+    2) guided_report ;;
+    3) if ask 'Remove the trial and restore original Fedora?'; then guided_remove; fi ;;
+    0|'') return 0 ;;
+    *) fail 'Choose 1, 2, 3 or 0.' ;;
+  esac
+}
+permanent_health(){
+  local running_state=$STATE
+  printf 'Hardware support is installed. Recovery kernel: %s. Running kernel: %s.\n' "$TARGET" "$K"
+  if on_profile; then
+    if valid_release "$K" && [[ -f $BASE_STATE/updates/$K/ready ]]; then running_state=$BASE_STATE/updates/$K; fi
+    if (STATE=$running_state; running_health); then echo 'Running hardware checks passed.'; fi
+  else
+    echo 'This session is using stock Fedora.'
+  fi
+  if [[ -r $STATE/build-uid ]] && systemctl is-enabled --quiet mbp132-updates.timer && retention_active; then
+    echo 'Automatic kernel maintenance and recovery retention are configured.'
+  else
+    echo 'Automatic kernel maintenance or recovery retention needs attention. Use diagnostics for details.'
+  fi
+}
+guided_permanent(){
+  local choice fallback
+  ids
+  permanent_health
+  printf '%s\n' '1. Test hardware' '2. Save diagnostics' '3. Remove hardware support' '0. Exit'
+  read -r -p 'Choose: ' choice || return 0
+  case $choice in
+    1)
+      if on_profile; then
+        hardware_tests
+      else
+        base_check; check_boot_policy; check_offline offer
+        fallback=$(fallback_id)
+        if ask 'Boot the verified MacBook profile once to test the hardware?'; then
+          [[ -z $(getenvval next_entry) ]] || fail 'Another one-time boot is scheduled.'
+          grub2-reboot "$fallback"
+          [[ $(getenvval next_entry) == "$fallback" ]] || fail 'Could not schedule the verified MacBook profile.'
+          offer_reboot
+        fi
+      fi ;;
+    2) guided_report ;;
+    3) if ask 'Remove hardware support and return to original Fedora?'; then guided_remove; fi ;;
+    0|'') return 0 ;;
+    *) fail 'Choose 1, 2, 3 or 0.' ;;
+  esac
+}
+guided_workflow(){
+  [[ -t 0 ]] || fail 'Open a terminal to use the guided installer.'
+  echo "MacBook T1 Support for Fedora $VERSION"
+  if [[ -e $STATE || -L $STATE ]]; then
+    state_check
+    if [[ -f $STATE/remove-on-stock ]]; then
+      if on_profile; then schedule_stock_cleanup; else guided_remove; fi
+    elif [[ -f $STATE/kept ]]; then
+      guided_permanent
+    elif on_profile; then
+      guided_trial
+    else
+      guided_recovery
+    fi
+  else
+    base_check; check_boot_policy
+    valid_release "$K" || fail 'Start from a normal Fedora 45 x86_64 kernel.'
+    echo 'Before the first trial, complete Fedora updates and restart into stock Fedora.'
+    check_offline offer
+    trial
+  fi
+}
