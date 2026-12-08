@@ -1,5 +1,13 @@
 # Release qualification
 
+## RC3.2 physical acceptance · December 8, 2026
+
+The owner verified the RPM checksum and upgraded successfully. The coordinated T1 and eGPU setup showed the intended GRUB labels and selected the configured default automatically. The connected eGPU startup also passed. The previous known-good T1 kernel was booted successfully on an earlier baseline and was not retested here.
+
+Stock Fedora startup, disconnected startup and the new recovery submenu were deferred by the owner. The acceptance is sufficient for the RC3.2 public pre-release.
+
+See [Fedora boot menu design and operation](BOOT-MENU-GUIDE.md) for the testing visibility policy, Left Shift behavior and rollback steps.
+
 ## RC3 physical upgrade acceptance · December 6, 2026
 
 **Passed.** The owner upgraded a permanent RC2 installation to RC3 on a MacBookPro13,2 running Fedora Workstation 45. The unified installer recognized the existing permanent installation. Hardware checks passed. A normal reboot retained kernel `7.3.8-300.fc45.x86_64`, with automatic maintenance and recovery retention configured.
