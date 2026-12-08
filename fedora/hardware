@@ -1,8 +1,8 @@
 #!/usr/bin/bash
-# MacBook T1 Support for Fedora 0.9.0-rc.3.1
+# MacBook T1 Support for Fedora 0.9.0-rc.3.2
 set -Eeuo pipefail
 umask 022
-VERSION=0.9.0-rc.3.1
+VERSION=0.9.0-rc.3.2
 TARGET=
 STATE=/var/lib/mbp132-fedora-alpha6
 UNIT=mbp132-alpha6-keyboard.service
@@ -596,7 +596,7 @@ keep(){
   [[ -z $(getenvval next_entry) || $(getenvval next_entry) == "$ID" ]] || fail 'One-time boot changed while caching sources.'
   [[ $(getenvval saved_entry) == "$ORIGINAL" || $(getenvval saved_entry) == "$ID" ]] || fail 'Default changed while caching sources.'
   owns_menu_entry "$ENTRY" "$K" || fail 'Unexpected MacBook boot entry.'
-  label_menu_entry "$ENTRY" 'Fedora with MacBook T1'
+  label_menu_entry "$ENTRY" 'Fedora with MacBook Pro T1 Support'
   if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
   grub2-set-default "$ID"; [[ $(getenvval saved_entry) == "$ID" ]] || fail 'Default change not verified.'
   touch "$STATE/kept"; systemctl enable --now mbp132-updates.timer; echo 'Kept. Use Rollback to restore the original default.'
@@ -665,7 +665,7 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 source /usr/libexec/mbp132-support/workflow
 SELF=$(readlink -f "$0")
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3.1' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
+  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3.2' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
   exit 0
 fi
 if (( EUID != 0 )); then exec sudo bash "$SELF" "$@"; fi

@@ -54,7 +54,7 @@ prepare_stock_options(){
   if [[ ! -e $file && ! -L $file && -f /usr/lib/kernel/cmdline ]]; then file=/usr/lib/kernel/cmdline; fi
   if [[ -e $file || -L $file ]]; then
     [[ -s $file ]] || fail 'Existing kernel command line is empty.'
-    if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class.path)=' "$file"; then fail 'The configured stock kernel command line already contains trial arguments.'; fi
+    if grep -Eq '(^|[[:space:]])(mbp132_trial|mbp132_egpu|firmware_class\.path)=' "$file"; then fail 'The configured stock kernel command line already contains trial arguments.'; fi
     [[ $(rootargs "$file") == "$args" ]] || fail 'Persistent kernel command line has different root options from stock Fedora.'
     return
   fi
@@ -196,7 +196,7 @@ tidy_menu(){
     owns_menu_entry "$entry" "$k" || continue
     if [[ -f $dir/kept ]]; then
       label="MacBook T1 recovery (${k%.fc45.x86_64})"
-      if [[ $id == "$current" ]]; then label="Fedora with MacBook T1"; fi
+      if [[ $id == "$current" ]]; then label="Fedora with MacBook Pro T1 Support"; fi
       label_menu_entry "$entry" "$label"
     elif [[ $dir != "$BASE_STATE" && -f $dir/failed && $id != "$current" && $id != "$saved" &&
             $k != "$running" && $(printf '%s\n' "$id" "$current" | sort -V | tail -1) == "$current" &&

@@ -13,3 +13,7 @@ After removing hardware support, you can uninstall the utility in your package m
 ### Undo RC3.1 menu maintenance
 
 The tidy command archives BLS entries by renaming .conf to .conf.disabled in /boot/loader/entries. To restore an archived entry for diagnosis, rename that exact file back if its original name is free. The boot image, kernel and installer state stay in place. A package downgrade to the validated RC3 RPM preserves the active profile and maintenance configuration. The shorter menu titles can be left in place.
+
+### Downgrade RC3.2
+
+Keep your saved and retained boot entries. Use the verified RC3.1 RPM with sudo rpm -U --oldpackage --nopre ./mbp132-support-0.9.0-0.3.rc3.2.fc45.noarch.rpm. The older RPM's pre-install allowlist predates RC3.2. This command skips only that pre-install script. Reboot and verify the saved boot and maintenance timer.

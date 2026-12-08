@@ -66,7 +66,7 @@ tidy_menu "$3" "$RUNNING" "$4" "$5" "$6"
         self.assertEqual(self.tidy().returncode, 0)
         self.assertFalse(self.entry(FAILED).exists())
         self.assertEqual(self.entry(FAILED).with_suffix(".conf.disabled").read_bytes(), before)
-        self.assertIn("Fedora with MacBook T1", self.entry(CURRENT).read_text())
+        self.assertIn("Fedora with MacBook Pro T1 Support", self.entry(CURRENT).read_text())
         self.assertIn("MacBook T1 recovery", self.entry(PREVIOUS).read_text())
         self.assertTrue(self.entry(ANCHOR).is_file())
         self.assertEqual(self.stock.read_text(), "title Fedora native recovery\n")
