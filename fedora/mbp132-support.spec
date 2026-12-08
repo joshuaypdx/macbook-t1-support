@@ -1,10 +1,10 @@
 Name:           mbp132-support
 Version:        0.9.0
-Release:        0.3.rc3.1%{?dist}
+Release:        0.3.rc3.2%{?dist}
 Summary:        Guided Fedora hardware trial and recovery for MacBookPro13,2
 License:        MIT
 URL:            https://github.com/joshuaypdx/macbook-t1-support
-Source0:        %{name}-%{version}-rc3-final.tar.gz
+Source0:        %{name}-%{version}-rc3.1.tar.gz
 ExclusiveArch:  x86_64
 BuildArch:      noarch
 BuildRequires:  python3
@@ -53,7 +53,7 @@ bash -n workflow
 bash -n hardware
 bash -n mbp132-support
 bash -n 99-zz-mbp132-support.install
-bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.3'
+bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.3.1'
 
 %pre
 if [ "$1" -gt 1 ]; then
@@ -96,6 +96,9 @@ fi
 %{_prefix}/lib/kernel/install.d/99-zz-mbp132-support.install
 
 %changelog
+* Tue Dec 08 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.3.rc3.2
+- Add optional startup menu housekeeping and a brief wait for boot maintenance.
+
 * Sun Dec 06 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.3.rc3.1
 - Record the physical RC2 kernel migration and document the offline update reboot.
 

@@ -1,8 +1,8 @@
 #!/usr/bin/bash
-# MacBook T1 Support for Fedora 0.9.0-rc.3
+# MacBook T1 Support for Fedora 0.9.0-rc.3.1
 set -Eeuo pipefail
 umask 022
-VERSION=0.9.0-rc.3
+VERSION=0.9.0-rc.3.1
 TARGET=
 STATE=/var/lib/mbp132-fedora-alpha6
 UNIT=mbp132-alpha6-keyboard.service
@@ -399,7 +399,7 @@ write_entry(){
   # Preserve root, storage and all existing boot arguments except backlight selection.
   # Only the alternate entry gets native brightness and our boot flag.
   awk -v k="$K" -v id="$TAG" '
-    /^title[[:space:]]/ {print "title Fedora 45 - MacBook T1 Support (" k ")"; t++; next}
+    /^title[[:space:]]/ {split(k,v,"-"); print "title MacBook T1 test (" v[1] ")"; t++; next}
     /^initrd[[:space:]]/ {for(i=2;i<=NF;i++) if($i=="/initramfs-" k ".img") {$i="/initramfs-" k "-" id ".img"; n++} print; next}
     /^options[[:space:]]/ {printf "options"; for(i=2;i<=NF;i++) if($i !~ /^acpi_backlight=/ && $i !~ /^mbp132_trial=/) printf " %s",$i; print " acpi_backlight=native mbp132_trial=alpha6 firmware_class.path=/usr/lib/firmware/mbp132-alpha6"; o++; next}
     {print} END {if(t!=1 || n!=1 || o!=1) exit 9}
@@ -595,13 +595,8 @@ keep(){
   check_offline
   [[ -z $(getenvval next_entry) || $(getenvval next_entry) == "$ID" ]] || fail 'One-time boot changed while caching sources.'
   [[ $(getenvval saved_entry) == "$ORIGINAL" || $(getenvval saved_entry) == "$ID" ]] || fail 'Default changed while caching sources.'
-  local renamed
-  renamed=$(mktemp /boot/loader/entries/.mbp132-title.XXXXXXXX)
-  if ! awk '/^title[[:space:]]/ {print "title Fedora 45 - MacBook T1 Support"; n++; next} {print} END {if(n!=1) exit 1}' "$ENTRY" > "$renamed"; then
-    rm -f "$renamed"; fail 'Unexpected boot entry title.'
-  fi
-  chmod --reference="$ENTRY" "$renamed"; mv -fT "$renamed" "$ENTRY"
-  if command -v restorecon >/dev/null; then restorecon "$ENTRY"; fi
+  owns_menu_entry "$ENTRY" "$K" || fail 'Unexpected MacBook boot entry.'
+  label_menu_entry "$ENTRY" 'Fedora with MacBook T1'
   if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
   grub2-set-default "$ID"; [[ $(getenvval saved_entry) == "$ID" ]] || fail 'Default change not verified.'
   touch "$STATE/kept"; systemctl enable --now mbp132-updates.timer; echo 'Kept. Use Rollback to restore the original default.'
@@ -670,7 +665,7 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 source /usr/libexec/mbp132-support/workflow
 SELF=$(readlink -f "$0")
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
+  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3.1' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
   exit 0
 fi
 if (( EUID != 0 )); then exec sudo bash "$SELF" "$@"; fi
@@ -684,9 +679,12 @@ if [[ $MODE == status || $MODE == report || $MODE == testing ]]; then
   if [[ -f $BASE_STATE/updates/$K/ready ]]; then STATE=$BASE_STATE/updates/$K; fi
 fi
 case "$MODE" in
-  1|test|install|prepare|2|keep|3|rollback|5|retry|menu)
+  1|test|install|prepare|2|keep|3|rollback|5|retry|menu|tidy-menu)
     exec 9>/run/mbp132-fedora-installer.lock
-    flock -n 9 || fail 'Another installer operation is running.' ;;
+    if ! flock -n 9; then
+      echo 'MacBook boot maintenance is in progress. Waiting briefly.'
+      flock -w 10 9 || fail 'Maintenance is still running. Try again in a moment.'
+    fi ;;
 esac
 case "$MODE" in
   menu) guided_workflow ;;
@@ -696,6 +694,11 @@ case "$MODE" in
   4|report|status|testing) report ;;
   5|retry) base_check; check_boot_policy; check_offline offer; retry ;;
   preflight) base_check; check_boot_policy; valid_release "$K" || fail 'Requires a normal Fedora 45 x86_64 kernel.'; check_offline inspect; echo "PASS: supported layout and running kernel $K." ;;
+  tidy-menu)
+    base_check; check_boot_policy; check_offline inspect
+    [[ -f $BASE_STATE/kept ]] || fail 'Keep a verified MacBook profile before tidying the menu.'
+    confirm 'Proceed only after testing recovery with the baseline packages.' TIDY
+    tidy_menu "$(cat /etc/machine-id)" "$K" "$(fallback_id)" /boot/loader/entries /boot/grub2/mbp132-egpu-alpha1.cfg ;;
   0|exit) exit 0 ;;
   *) fail 'Unknown option' ;;
 esac

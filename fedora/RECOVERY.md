@@ -9,3 +9,7 @@ Run **`mbp132-support`** from Terminal. This opens the available recovery contro
 - **The installer says a boot entry or kernel cannot be verified.** Preserve existing boot files. Use stock Fedora from GRUB and collect diagnostics. The installer avoids overwriting an unrelated scheduled boot entry.
 
 After removing hardware support, you can uninstall the utility in your package manager. Build dependencies remain installed. Keep the recorded recovery kernel, other verified MacBook profiles and their stock counterparts while support is installed. The managed DNF5 setting retains them during normal updates. If /boot runs low, review old kernels individually before removing any.
+
+### Undo RC3.1 menu maintenance
+
+The tidy command archives BLS entries by renaming .conf to .conf.disabled in /boot/loader/entries. To restore an archived entry for diagnosis, rename that exact file back if its original name is free. The boot image, kernel and installer state stay in place. A package downgrade to the validated RC3 RPM preserves the active profile and maintenance configuration. The shorter menu titles can be left in place.

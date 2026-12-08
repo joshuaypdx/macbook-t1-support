@@ -138,7 +138,7 @@ remove_candidate(){
     grub2-set-default "$original"
     [[ $(getenvval saved_entry) == "$original" ]] || fail 'Stock boot selection could not be verified.'
   fi
-  rm -f -- "/boot/loader/entries/$trial.conf" "/boot/initramfs-$k-$TAG.img"
+  rm -f -- "/boot/loader/entries/$trial.conf" "/boot/loader/entries/$trial.conf.disabled" "/boot/initramfs-$k-$TAG.img"
   rm -rf -- "$BASE_STATE/updates/$k"
 }
 
@@ -153,4 +153,66 @@ remove_updates(){
     rm -f -- /etc/kernel/cmdline
   fi
   rm -rf -- "$CACHE"
+}
+
+# Only the installer-owned BLS entries are eligible for presentation changes.
+owns_menu_entry(){
+  local entry=$1 k=$2
+  [[ -f $entry && ! -L $entry ]] || return 1
+  awk -v kernel="/vmlinuz-$k" -v image="/initramfs-$k-$TAG.img" '
+    $1=="title" {titles++}
+    $1=="linux" {kernels += ($2 == kernel && NF == 2)}
+    $1=="initrd" {for (i=2;i<=NF;i++) if ($i==image) images++}
+    $1=="options" {for (i=2;i<=NF;i++) if ($i=="mbp132_trial=alpha6") flags++}
+    END {exit !(titles==1 && kernels==1 && images==1 && flags==1)}
+  ' "$entry"
+}
+
+label_menu_entry(){
+  local entry=$1 title=$2 temp
+  temp=$(mktemp "${entry%/*}/.mbp132-title.XXXXXXXX")
+  if ! awk -v title="$title" '$1=="title" {print "title " title; next} {print}' "$entry" > "$temp" ||
+     ! chmod --reference="$entry" "$temp" || ! mv -fT "$temp" "$entry"; then
+    rm -f -- "$temp"
+    fail 'Could not update the MacBook menu label.'
+  fi
+  if command -v restorecon >/dev/null; then restorecon "$entry"; fi
+}
+
+tidy_menu(){
+  local mid=$1 running=$2 current=$3 entries=$4 egpu_menu=$5
+  local dir k id entry label anchor saved
+  [[ $mid =~ ^[[:xdigit:]]{32}$ && $current == "$mid-"*-"$TAG" ]] || fail 'Cannot verify the current MacBook entry.'
+  anchor=$(anchor_kernel "$BASE_STATE") || fail 'Cannot verify the original recovery kernel.'
+  saved=$(getenvval saved_entry)
+  [[ -n $saved && -z $(getenvval next_entry) && -z $(getenvval prev_saved_entry) ]] ||
+    fail 'A startup selection is pending. Finish it before tidying the menu.'
+  for dir in "$BASE_STATE" "$BASE_STATE"/updates/*; do
+    if [[ $dir == "$BASE_STATE" ]]; then k=$anchor; else k=${dir##*/}; fi
+    valid_release "$k" || continue
+    id=$mid-$k-$TAG
+    [[ -d $dir && ! -L $dir && -r $dir/entry-id && $(cat "$dir/entry-id") == "$id" ]] || continue
+    entry=$entries/$id.conf
+    owns_menu_entry "$entry" "$k" || continue
+    if [[ -f $dir/kept ]]; then
+      label="MacBook T1 recovery (${k%.fc45.x86_64})"
+      if [[ $id == "$current" ]]; then label="Fedora with MacBook T1"; fi
+      label_menu_entry "$entry" "$label"
+    elif [[ $dir != "$BASE_STATE" && -f $dir/failed && $id != "$current" && $id != "$saved" &&
+            $k != "$running" && $(printf '%s\n' "$id" "$current" | sort -V | tail -1) == "$current" &&
+            ! -e $entry.disabled && ! -L $entry.disabled ]]; then
+      # Last-generation and current eGPU entries may share this initramfs.
+      if [[ -e $egpu_menu || -L $egpu_menu ]]; then
+        [[ -f $egpu_menu && ! -L $egpu_menu && -r $egpu_menu ]] || continue
+        if grep -Fq -- "/initramfs-$k-$TAG.img" "$egpu_menu"; then
+          continue
+        else
+          [[ $? == 1 ]] || continue
+        fi
+      fi
+      mv -T -- "$entry" "$entry.disabled"
+      echo "Archived an older failed MacBook entry for $k."
+    fi
+  done
+  echo 'Fedora startup settings and retained boot images are ready.'
 }

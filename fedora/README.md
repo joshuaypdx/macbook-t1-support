@@ -37,3 +37,9 @@ When GNOME Software's **Restart & Update** installs a new kernel, the first desk
 ## Maintainer commands
 
 The guided command covers everyday use. Advanced options remain available for troubleshooting. Run `mbp132-support --help` for the list. Build the RPM and SRPM on Fedora 45 with `rpmbuild -ta mbp132-support-0.9.0-rc3-final.tar.gz`. The binary RPM is unsigned.
+
+## RC3.1 startup menu
+
+Complete the RC3 baseline recovery exercises before installing this maintenance build. Upgrade from the verified RC3 RPM using DNF. A retained installation can boot as before. Run mbp132-support tidy-menu after baseline recovery is confirmed. It shortens verified T1 labels and archives older failed T1 entries with a .conf.disabled suffix. Verified entries and stock Fedora kernels remain accessible. Run sudo grub2-set-bootflag menu_show_once before restarting to see Fedora's native menu, or hold left Shift at startup.
+
+If eGPU Alpha 6.1 is installed, restage its startup profile with Alpha 6.2 to restore Fedora's automatic menu visibility.

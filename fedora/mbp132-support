@@ -3,7 +3,7 @@
 set -euo pipefail
 backend=/usr/libexec/mbp132-support/hardware
 state=/var/lib/mbp132-fedora-alpha6
-version=0.9.0-rc.3
+version=0.9.0-rc.3.1
 active() { grep -Eq '(^|[[:space:]])mbp132_trial=alpha6([[:space:]]|$)' /proc/cmdline; }
 case ${1:-menu} in
   install|keep|rollback|uninstall|remove|status|report|testing|update-check|update-retry)
@@ -11,7 +11,7 @@ case ${1:-menu} in
 esac
 case ${1:-menu} in
   --version) echo "MacBook T1 Support Fedora $version" ;;
-  help|--help|-h) printf '%s\n' "MacBook T1 Support Fedora $version" 'Commands: preflight, install, status, update-check, update-retry, prepare, keep, remove, retry' 'Run mbp132-support without arguments for the guided setup and recovery workflow.' ;;
+  help|--help|-h) printf '%s\n' "MacBook T1 Support Fedora $version" 'Commands: preflight, install, status, update-check, update-retry, prepare, keep, remove, retry, tidy-menu' 'Run mbp132-support without arguments for the guided setup and recovery workflow.' ;;
   install|keep)
     kernel=$(uname -r)
     source /usr/libexec/mbp132-support/updates-lib
@@ -75,7 +75,7 @@ case ${1:-menu} in
       echo 'Automatic updates start when you keep the initial working trial.'
     fi ;;
   update-retry) exec /usr/libexec/mbp132-support/updates retry ;;
-  preflight|retry|prepare) exec "$backend" "$@" ;;
+  preflight|retry|prepare|tidy-menu) exec "$backend" "$@" ;;
   menu) exec "$backend" menu ;;
   *) echo 'Unknown command; use --help.' >&2; exit 1 ;;
 esac
