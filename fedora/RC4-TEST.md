@@ -1,6 +1,6 @@
 # Fedora MacBook T1 Support RC4 hardware test
 
-RC4 is a private test build for Fedora Workstation 45 x86_64 on the documented UEFI, Btrfs, external USB and GRUB/BLS configuration. The RC3.2 release remains the known-good upgrade baseline for **MacBookPro13,2**. Keep its RPM and a working stock Fedora boot entry available. Finish any pending Fedora update before starting.
+RC4 is a public pre-release for Fedora Workstation 45 x86_64 on the documented UEFI, Btrfs, external USB and GRUB/BLS configuration. The RC3.2 release remains the known-good upgrade baseline for **MacBookPro13,2**. Keep its RPM and a working stock Fedora boot entry available. Finish any pending Fedora update before starting.
 
 | Model | RC4 test profile |
 | --- | --- |
@@ -23,6 +23,8 @@ Keep external GPUs disconnected for a fresh trial. On MacBookPro13,2, the existi
 The installer schedules one test boot and leaves stock Fedora as the default until you keep the result. After testing, run `mbp132-support` from the trial and choose **Yes** only if the selected features and other hardware behave as expected. To change the selected features, return to stock Fedora and remove the current profile first. Once each feature passes separately, you can test them together with a command such as `mbp132-support trial touchbar audio`.
 
 ## Physical acceptance
+
+The MacBookPro13,2 upgrade and connected eGPU startup regression checks passed. The three preview models, fresh installation, recovery, subsequent kernel migration and suspend/resume remain open. The permanent installation health check expects an associated Wi-Fi connection and can report an error on Ethernet alone. [Acceptance record](ACCEPTANCE.md)
 
 | Test | Pass criteria |
 | --- | --- |

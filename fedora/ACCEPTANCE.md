@@ -1,8 +1,14 @@
 # Release qualification
 
-## RC4 physical acceptance
+## RC4 physical acceptance · December 9, 2026
 
-Pending. RC4 keeps the RC3.2 full profile as the regression reference and introduces hardware-unverified previews on MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3. See [RC4-TEST.md](RC4-TEST.md) for the hardware matrix, upgrade and rollback instructions.
+**Passed on MacBookPro13,2.** The owner upgraded an existing permanent Fedora Workstation 45 installation to RC4. The permanent hardware profile, retained recovery kernel and automatic maintenance configuration were preserved. Running hardware checks passed after connecting Wi-Fi. After a normal restart with the enclosure connected, the separately installed eGPU test build initialized both graphics drivers successfully, and both automatic maintenance timers reported active.
+
+**Known usability issue.** The permanent-installation health check reports an error when Ethernet is connected and Wi-Fi is unassociated. Connect to Wi-Fi and rerun the health check. A future improvement should report Wi-Fi association separately from working wired connectivity.
+
+**Outstanding physical validation.** MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3 remain experimental. Fresh installation, recovery boot and rollback, a subsequent kernel migration, and suspend/resume remain open for RC4. Recovery kernel retention and active maintenance timers were observed during the upgrade test. Actual recovery and migration are separate acceptance checks.
+
+RC3.2 remains the known-good recovery release. See [the RC4 installation and acceptance guide](RC4-TEST.md).
 
 ## RC3.2 physical acceptance · December 8, 2026
 
