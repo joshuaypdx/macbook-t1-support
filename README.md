@@ -26,9 +26,11 @@ Fedora targets **MacBookPro13,2** on Workstation 45 x86_64 with the documented e
 | Model | Ubuntu 0.6.1 Beta | Fedora 0.9.0 RC3.2 |
 | --- | --- | --- |
 | **MacBookPro13,2** · 13-inch Late 2016 | Full profile. Earlier Ubuntu release physically tested. | Target model. RC3.2 upgrade physically tested. |
-| **MacBookPro13,3** · 15-inch Late 2016 | Preview. Touch Bar and optional audio trials, plus stock Wi-Fi testing. Hardware-unverified. | Outside the Fedora release’s supported scope. |
-| **MacBookPro14,2** · 13-inch Mid 2017 | Preview. Touch Bar and optional audio trials, plus a board-checked Wi-Fi calibration trial. Hardware-unverified. | Outside the Fedora release’s supported scope. |
-| **MacBookPro14,3** · 15-inch Mid 2017 | Preview. Touch Bar and optional audio trials, plus stock Wi-Fi testing. Hardware-unverified. | Outside the Fedora release’s supported scope. |
+| **MacBookPro13,3** · 15-inch Late 2016 | Preview. Touch Bar and optional audio trials, plus stock Wi-Fi testing. Hardware-unverified. | RC3.2 setup is restricted to MacBookPro13,2. |
+| **MacBookPro14,2** · 13-inch Mid 2017 | Preview. Touch Bar and optional audio trials, plus a board-checked Wi-Fi calibration trial. Hardware-unverified. | RC3.2 setup is restricted to MacBookPro13,2. |
+| **MacBookPro14,3** · 15-inch Mid 2017 | Preview. Touch Bar and optional audio trials, plus stock Wi-Fi testing. Hardware-unverified. | RC3.2 setup is restricted to MacBookPro13,2. |
+
+The current Fedora RPM checks for MacBookPro13,2 before setup and expects the audio subsystem and Wi-Fi board from that profile. MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3 are candidates for Fedora preview profiles. Ubuntu’s per-feature trials provide a starting point for adding those models. [Fedora RC3.2 hardware checks](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.9.0-rc.3.2/fedora/hardware#L23-L26)
 
 Macs without a T1 chip, including T2 Macs and Apple silicon models, are outside this project’s scope.
 
