@@ -69,13 +69,31 @@ prepare_stock_options(){
   rm -f -- "$tmp"
   if command -v restorecon >/dev/null; then restorecon /etc/kernel/cmdline; fi
 }
+check_source_cache(){
+  local -a sources
+  mapfile -t sources < <(profile_sources)
+  [[ -f $CACHE/SHA256SUMS && ! -L $CACHE/SHA256SUMS ]] || return 1
+  if (( ${#sources[@]} == 0 )); then
+    [[ ! -s $CACHE/SHA256SUMS ]]
+  else
+    (cd "$CACHE"
+      # Require the exact cache contents selected by this profile.
+      local item
+      for item in "${sources[@]}"; do [[ -s $item.tar && ! -L $item.tar ]] || return 1; done
+      sha256sum "${sources[@]/%/.tar}" | cmp -s - SHA256SUMS
+    )
+  fi
+}
+
 enable_updates(){
   local temp item url ref
+  local -a sources
+  mapfile -t sources < <(profile_sources)
   if [[ ! -f $CACHE/SHA256SUMS ]]; then
     temp=$(mktemp -d /var/tmp/mbp132-cache.XXXXXXXX)
     chmod 0755 "$temp"
     install -d -o "$SUDO_USER" "$temp/src"
-    for item in audio touch wifi; do
+    for item in "${sources[@]}"; do
       case $item in
         audio) url=$AUDIO_URL; ref=$AUDIO_REF ;;
         touch) url=$TOUCH_URL; ref=$TOUCH_REF ;;
@@ -91,11 +109,18 @@ enable_updates(){
       fi
     done
     install -d -m 0755 "$CACHE"
-    for item in audio touch wifi; do install -m 0644 "$temp/src/$item.tar" "$CACHE/$item.tar"; done
+    for item in "${sources[@]}"; do install -m 0644 "$temp/src/$item.tar" "$CACHE/$item.tar"; done
     rm -rf -- "$temp"
-    (cd "$CACHE" && sha256sum audio.tar touch.tar wifi.tar > SHA256SUMS.new && mv -T SHA256SUMS.new SHA256SUMS)
+    (cd "$CACHE"
+      if (( ${#sources[@]} )); then
+        sha256sum "${sources[@]/%/.tar}" > SHA256SUMS.new
+      else
+        : > SHA256SUMS.new
+      fi
+      mv -T SHA256SUMS.new SHA256SUMS
+    )
   fi
-  (cd "$CACHE" && sha256sum --check --status SHA256SUMS) || fail 'Pinned update cache checksum failed.'
+  check_source_cache || fail 'Pinned update cache checksum failed.'
   install -d -m 0700 "$BASE_STATE/updates"
   prepare_stock_options
   id -u "$SUDO_USER" > "$BASE_STATE/build-uid"
@@ -149,10 +174,14 @@ remove_updates(){
     [[ -d $dir ]] || continue
     remove_candidate "${dir##*/}"
   done
+  remove_stock_options
+  rm -rf -- "$CACHE"
+}
+
+remove_stock_options(){
   if [[ -f $BASE_STATE/managed-cmdline && ! -L /etc/kernel/cmdline ]] && cmp -s "$BASE_STATE/managed-cmdline" /etc/kernel/cmdline; then
     rm -f -- /etc/kernel/cmdline
   fi
-  rm -rf -- "$CACHE"
 }
 
 # Only the installer-owned BLS entries are eligible for presentation changes.
@@ -196,7 +225,7 @@ tidy_menu(){
     owns_menu_entry "$entry" "$k" || continue
     if [[ -f $dir/kept ]]; then
       label="MacBook T1 recovery (${k%.fc45.x86_64})"
-      if [[ $id == "$current" ]]; then label="Fedora with MacBook Pro T1 Support"; fi
+      if [[ $id == "$current" ]]; then label=$(profile_menu_title); fi
       label_menu_entry "$entry" "$label"
     elif [[ $dir != "$BASE_STATE" && -f $dir/failed && $id != "$current" && $id != "$saved" &&
             $k != "$running" && $(printf '%s\n' "$id" "$current" | sort -V | tail -1) == "$current" &&

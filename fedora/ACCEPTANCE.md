@@ -1,5 +1,9 @@
 # Release qualification
 
+## RC4 physical acceptance
+
+Pending. RC4 keeps the RC3.2 full profile as the regression reference and introduces hardware-unverified previews on MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3. See [RC4-TEST.md](RC4-TEST.md) for the hardware matrix, upgrade and rollback instructions.
+
 ## RC3.2 physical acceptance · December 8, 2026
 
 The owner verified the RPM checksum and upgraded successfully. The coordinated T1 and eGPU setup showed the intended GRUB labels and selected the configured default automatically. The connected eGPU startup also passed. The previous known-good T1 kernel was booted successfully on an earlier baseline and was not retested here.

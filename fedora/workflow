@@ -11,6 +11,10 @@ offer_reboot(){
   if ask 'Restart now?'; then sync; systemctl reboot; fi
 }
 hardware_tests(){
+  if [[ ${PROFILE:-full} == preview ]]; then
+    preview_checks
+    return
+  fi
   printf '%s\n'     'Try the Touch Bar, keyboard backlight and display brightness.'     'Connect to Wi-Fi. Test speakers and microphone in GNOME Sound. Start muted and raise the volume slightly.'
 }
 guided_report(){
@@ -57,9 +61,9 @@ guided_trial(){
   [[ $K == "$TARGET" && -s $IMG && -s $ENTRY ]] || fail 'This boot could not be matched to the staged trial. Select stock Fedora for recovery.'
   if (running_health); then
     verified=yes
-    echo 'The trial drivers, audio endpoints and Wi-Fi passed verification.'
+    echo 'The selected trial features passed verification.'
   else
-    echo 'Driver verification is incomplete. Connect to Wi-Fi and run mbp132-support again to recheck, or use a recovery choice below.'
+    echo 'Verification is incomplete. Check the selected features and rerun mbp132-support, or use a recovery choice below.'
   fi
   hardware_tests
   printf '%s\n' 'Did the hardware work correctly?' '1. Yes, keep hardware support and enable automatic kernel maintenance'     '2. No, return to original Fedora and remove the trial' '3. More testing, schedule another one-reboot trial' '0. Exit'
@@ -148,6 +152,7 @@ guided_permanent(){
 guided_workflow(){
   [[ -t 0 ]] || fail 'Open a terminal to use the guided installer.'
   echo "MacBook T1 Support for Fedora $VERSION"
+  load_hardware_profile
   if [[ -e $STATE || -L $STATE ]]; then
     state_check
     if [[ -f $STATE/remove-on-stock ]]; then

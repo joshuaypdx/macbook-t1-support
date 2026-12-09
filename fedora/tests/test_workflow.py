@@ -30,6 +30,7 @@ fail(){ echo "$*" >&2; exit 1; }
 log(){ echo "$*" >> "$FIXTURE/calls"; }
 valid_release(){ [[ $1 == 7.3.8-300.fc45.x86_64 ]]; }
 base_check(){ log preflight; }
+load_hardware_profile(){ :; }
 check_boot_policy(){ log secure-boot-check; }
 check_offline(){ log "offline:$*"; }
 trial(){ log "prepare:$K"; }

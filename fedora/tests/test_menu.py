@@ -47,6 +47,7 @@ class MenuFixture(unittest.TestCase):
     def tidy(self, *, pending="", saved=entry_id(CURRENT), running=CURRENT):
         return subprocess.run(
             ["bash", "-eu", "-c", '''
+source "${1%/*}/profiles"
 source "$1"
 TAG=mbp132-alpha6
 BASE_STATE=$2

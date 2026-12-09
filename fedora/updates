@@ -3,11 +3,11 @@ set -Eeuo pipefail
 umask 022
 source /usr/libexec/mbp132-support/hardware
 [[ -f $BASE_STATE/kept && -r $BASE_STATE/build-uid ]] || exit 0
-base_check
 # No nested DNF transaction: this worker can run in kernel-install.
 exec 9>/run/mbp132-fedora-installer.lock
 flock -w 45 9 || fail 'Another hardware operation is active; the update timer will reconcile.'
 [[ -f $BASE_STATE/kept && -r $BASE_STATE/build-uid ]] || exit 0
+base_check
 mid=$(cat /etc/machine-id)
 [[ $mid =~ ^[[:xdigit:]]{32}$ ]] || fail 'Invalid machine ID.'
 running=$(uname -r)
@@ -30,12 +30,13 @@ if [[ $event == scan ]] && valid_release "$running" && [[ -f $BASE_STATE/updates
   STATE=$BASE_STATE/updates/$running; K=$running; TARGET=$K
   ids; stock_files; check_boot_policy; check_offline; running_health
   [[ -z $(getenvval next_entry) && ( $(getenvval saved_entry) == "$(fallback_id)" || $(getenvval saved_entry) == "$ID" ) ]] || fail 'Boot selection changed since trial.'
+  if [[ $PROFILE == preview ]]; then label_menu_entry "$ENTRY" "$(profile_menu_title)"; fi
   grub2-set-default "$ID"
   [[ $(getenvval saved_entry) == "$ID" ]] || fail 'Updated kernel promotion failed.'
   touch "$STATE/kept"
   printf '%s\n' "$K" > "$BASE_STATE/current.new"
   mv -fT "$BASE_STATE/current.new" "$BASE_STATE/current"
-  echo "Verified running drivers, ALSA and associated Wi-Fi; retained $K."
+  echo "Verified the selected hardware profile and retained $K."
 fi
 
 if [[ $event == add ]]; then
@@ -97,15 +98,18 @@ if [[ ! -f $STATE/ready ]]; then
   (( need >= 220 )) || need=220
   (( free >= need && $(df -Pm /var/tmp | awk 'NR==2{print $4}') >= 3072 )) || fail 'Insufficient staging space; fallback retained.'
   SOURCE_CACHE=$CACHE
-  (cd "$CACHE" && sha256sum --check --status SHA256SUMS) || fail 'Offline source integrity check failed.'
+  check_source_cache || fail 'Offline source integrity check failed.'
   uid=$(cat "$BASE_STATE/build-uid")
   [[ $uid =~ ^[1-9][0-9]*$ ]] || fail 'Invalid build account.'
   SUDO_USER=$(id -nu "$uid")
-  previous_nv=$FW/brcm/brcmfmac43602-pcie.txt
-  previous_model="$FW/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt"
-  preserve_wifi=1
-  mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
-  [[ $mac =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || fail 'Invalid retained calibration.'
+  if [[ $PROFILE == preview ]]; then check_feature_hardware; fi
+  if ((USE_WIFI)); then
+    previous_nv=$FW/brcm/brcmfmac43602-pcie.txt
+    previous_model="$FW/brcm/brcmfmac43602-pcie.Apple Inc.-$MODEL.txt"
+    preserve_wifi=1
+    mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
+    [[ $mac =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || fail 'Invalid retained calibration.'
+  fi
   work=$(mktemp -d /var/tmp/mbp132-update.XXXXXXXX); chmod 0755 "$work"
   trap 'rc=$?; rm -rf -- "$work"; if ((rc)); then touch "$STATE/failed"; echo "Update failed. Known-good kernel retained. See $STATE/build.log" >&2; fi' EXIT
   exec >> "$STATE/build.log" 2>&1
@@ -121,4 +125,4 @@ if ! grub2-reboot "$ID" || [[ $(getenvval next_entry) != "$ID" || $(getenvval sa
   if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
   fail 'Cannot verify one-shot boot.'
 fi
-echo "Hardware trial armed for $K. Fallback: $fallback."
+echo "Hardware trial ready for $K. Fallback: $fallback."

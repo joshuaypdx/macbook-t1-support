@@ -1,0 +1,117 @@
+# shellcheck shell=bash
+# A kept installation's feature set is immutable across kernel maintenance.
+FEATURES=(touchbar audio wifi backlight)
+MODEL=MacBookPro13,2
+PROFILE=full
+USE_TOUCH=1 USE_AUDIO=1 USE_WIFI=1 USE_BACKLIGHT=1
+
+configure_features(){
+  local name
+  local touch=0 audio=0 wifi=0 backlight=0
+  (( $# > 0 )) || fail 'Choose at least one feature.'
+  for name; do
+    case "$name" in
+      touchbar) (( touch == 0 )) || fail 'Touch Bar selected twice.'; touch=1 ;;
+      audio) (( audio == 0 )) || fail 'Audio selected twice.'; audio=1 ;;
+      wifi) (( wifi == 0 )) || fail 'Wi-Fi selected twice.'; wifi=1 ;;
+      backlight) (( backlight == 0 )) || fail 'Backlight selected twice.'; backlight=1 ;;
+      *) fail "Unknown feature: $name." ;;
+    esac
+  done
+  if [[ $PROFILE == full ]]; then
+    (( touch && audio && wifi && backlight )) || fail 'MacBookPro13,2 uses the validated full profile.'
+  elif (( wifi )); then
+    [[ $MODEL == MacBookPro14,2 ]] || fail 'Use stock Wi-Fi on this model.'
+  fi
+  USE_TOUCH=$touch USE_AUDIO=$audio USE_WIFI=$wifi USE_BACKLIGHT=$backlight
+  FEATURES=("$@")
+}
+
+load_hardware_profile(){
+  local path=$BASE_STATE/profile
+  local -a saved
+  MODEL=$(cat /sys/class/dmi/id/product_name)
+  PROFILE=$(t1_profile "$MODEL") || fail "Unrecognized T1 Mac model: $MODEL."
+  if [[ -e $BASE_STATE || -L $BASE_STATE ]]; then
+    [[ -d $BASE_STATE && ! -L $BASE_STATE ]] || fail 'Unexpected hardware trial state.'
+  fi
+  if [[ -e $path || -L $path ]]; then
+    [[ -f $path && ! -L $path ]] || fail 'Invalid recorded hardware profile.'
+    read -r -a saved < "$path" || fail 'Cannot read the recorded hardware profile.'
+    [[ ${saved[0]:-} == "$MODEL" ]] || fail 'The staged profile belongs to a different Mac model.'
+    configure_features "${saved[@]:1}"
+  elif [[ $PROFILE == full ]]; then
+    configure_features touchbar audio wifi backlight
+  else
+    [[ ! -e $BASE_STATE ]] || fail 'This trial has no recorded hardware profile.'
+    configure_features touchbar
+  fi
+}
+
+profile_modules(){
+  if ((USE_TOUCH)); then printf '%s\n' apple_ibridge apple_touchbar; fi
+  if ((USE_AUDIO)); then printf '%s\n' snd_hda_codec_cs8409; fi
+}
+
+profile_sources(){
+  if ((USE_AUDIO)); then echo audio; fi
+  if ((USE_TOUCH)); then echo touch; fi
+  if ((USE_WIFI)); then echo wifi; fi
+}
+
+profile_wifi_pci(){
+  local dev found=
+  if [[ $PROFILE == full ]]; then
+    dev=/sys/bus/pci/devices/0000:02:00.0
+    t1_wifi_board_matches "$MODEL" "$dev" || return 1
+    printf '%s\n' "$dev"
+    return
+  fi
+  for dev in /sys/bus/pci/devices/*; do
+    t1_wifi_board_matches "$MODEL" "$dev" || continue
+    [[ -z $found ]] || return 1
+    found=$dev
+  done
+  [[ -n $found ]] || return 1
+  printf '%s\n' "$found"
+}
+
+check_feature_hardware(){
+  lsusb -d 05ac:8600 >/dev/null || fail 'T1 not enumerated. Fully shut down, then try again.'
+  if ((USE_AUDIO)); then
+    t1_audio_matches "$MODEL" /proc/asound/card*/codec#* ||
+      fail "Expected Apple CS8409 audio subsystem $(t1_audio_subsystem "$MODEL") was not detected."
+  fi
+  if ((USE_WIFI)); then
+    profile_wifi_pci >/dev/null || fail 'Expected a unique BCM43602 Wi-Fi board (Apple 106b:0157).'
+  fi
+  if [[ $PROFILE == preview ]] && ((USE_BACKLIGHT)); then
+    local brightness=/sys/class/leds/spi::kbd_backlight
+    [[ -r $brightness/max_brightness && -w $brightness/brightness ]] ||
+      fail 'The stock SPI keyboard backlight control is unavailable.'
+  fi
+}
+
+preview_checks(){
+  printf 'Experimental hardware profile for %s. Test only the selected features.\n' "$MODEL"
+  printf '%s\n' 'Touch Bar: test Escape, function keys and camera before and after.' \
+    'Audio: start muted in GNOME Sound. Test speakers, headphones and microphone separately. Stop if playback distorts.' \
+    'Wi-Fi: test stock association, transfer and reconnection on 2.4 and 5 GHz before considering calibration.'
+  if t1_audio_matches "$MODEL" /proc/asound/card*/codec#*; then
+    echo 'Audio subsystem matches. Optional: mbp132-support trial audio'
+  fi
+  if profile_wifi_pci >/dev/null; then
+    echo 'Wi-Fi board matches. If stock Wi-Fi fails: mbp132-support trial wifi'
+  fi
+  if [[ -d /sys/class/leds/spi::kbd_backlight ]]; then
+    echo 'SPI keyboard backlight detected. Optional: mbp132-support trial backlight'
+  fi
+}
+
+profile_menu_title(){
+  if [[ $PROFILE == full ]]; then
+    echo 'Fedora with MacBook Pro T1 Support'
+  else
+    echo 'Fedora with MacBook Pro T1 Support (experimental)'
+  fi
+}

@@ -1,0 +1,42 @@
+# shellcheck shell=bash
+# Distribution-independent T1 model and subsystem checks. These IDs mirror
+# Ubuntu 0.6.1's model and per-feature eligibility policy.
+t1_profile(){
+  case "$1" in
+    MacBookPro13,2) echo full ;;
+    MacBookPro13,3|MacBookPro14,2|MacBookPro14,3) echo preview ;;
+    *) return 1 ;;
+  esac
+}
+
+t1_audio_subsystem(){
+  case "$1" in
+    MacBookPro13,2|MacBookPro14,2) echo 0x106b3600 ;;
+    MacBookPro13,3|MacBookPro14,3) echo 0x106b3900 ;;
+    *) return 1 ;;
+  esac
+}
+
+t1_audio_matches(){
+  local expected codec
+  expected=$(t1_audio_subsystem "$1") || return 1
+  shift
+  for codec; do
+    [[ -r $codec ]] || continue
+    if grep -Fqx 'Vendor Id: 0x10138409' "$codec" && grep -Fqx "Subsystem Id: $expected" "$codec"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+t1_wifi_board_matches(){
+  case "$1" in
+    MacBookPro13,2|MacBookPro14,2) ;;
+    *) return 1 ;;
+  esac
+  local dev=$2
+  [[ -r $dev/vendor && -r $dev/device && -r $dev/subsystem_vendor && -r $dev/subsystem_device &&
+     $(<"$dev/vendor") == 0x14e4 && $(<"$dev/device") == 0x43ba &&
+     $(<"$dev/subsystem_vendor") == 0x106b && $(<"$dev/subsystem_device") == 0x0157 ]]
+}

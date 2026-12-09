@@ -35,14 +35,16 @@ class UpdateTests(unittest.TestCase):
             return re.sub(r'(?<![\w$])/(system-update|etc|boot|var|run|sys|proc|usr/(?:libexec|src|lib/firmware|lib/sysimage))(?=/|\b)',
                           lambda m: str(self.root) + m[0], source)
 
-        (self.lib/'updates-lib').write_text(sandbox((SRC/'updates-lib').read_text()))
+        for name in ('updates-lib', 'profiles', 'hardware-policy'):
+            (self.lib/name).write_text(sandbox((SRC/name).read_text()))
         hardware = (SRC/'hardware').read_text().split('if [[ ${BASH_SOURCE[0]}')[0]
         (self.lib/'hardware').write_text(sandbox(hardware) + '''
-base_check(){ :; }
+base_check(){ if [[ ${PREVIEW:-no} == yes ]]; then load_hardware_profile; fi; }
+check_feature_hardware(){ :; }
 check_boot_policy(){ :; }
 getenvval(){ cat "$FIXTURE/$1" 2>/dev/null || true; }
 running_health(){ [[ ${HEALTH:-ok} == ok ]] || fail 'injected health failure'; }
-build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo image > "$IMG"; }
+build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo image > "$IMG"; printf "%s\\n" "${FEATURES[*]}" > "$STATE/built-features"; }
 ''')
         self.worker = self.lib / 'updates'
         self.worker.write_text(sandbox((SRC/'updates').read_text()))
@@ -68,8 +70,12 @@ build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo
             self.write(self.state/key, value)
         (self.state/'updates').mkdir()
         cache = self.root/'var/cache/mbp132-support'
-        self.write(cache/'test', 'cached')
-        self.write(cache/'SHA256SUMS', hashlib.sha256(b'cached').hexdigest()+'  test\n')
+        for name in ('audio.tar', 'touch.tar', 'wifi.tar'):
+            self.write(cache/name, 'cached')
+        self.write(cache/'SHA256SUMS', ''.join(
+            f"{hashlib.sha256(b'cached').hexdigest()}  {name}\n"
+            for name in ('audio.tar', 'touch.tar', 'wifi.tar')
+        ))
         for k in [BASE, NEW]:
             entry = f'title Fedora\nlinux /vmlinuz-{k}\ninitrd /initramfs-{k}.img\noptions root=UUID=test ro\n'
             self.write(f'boot/loader/entries/{MID}-{k}.conf', entry)
@@ -126,6 +132,33 @@ build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo
         self.assertEqual(self.saved(), self.new_id+TAG)
         self.call('scan', RUNNING=NEW)
         self.assertFalse((self.root/'next_entry').exists())
+
+    def test_preview_migration_retains_its_selected_features(self):
+        self.write('sys/class/dmi/id/product_name', 'MacBookPro14,3\n')
+        self.write(self.state/'profile', 'MacBookPro14,3 touchbar\n')
+        self.write('var/cache/mbp132-support/SHA256SUMS',
+                   hashlib.sha256(b'cached').hexdigest()+'  touch.tar\n')
+        self.call('add', NEW, PREVIEW='yes')
+        self.assertEqual((self.candidate/'built-features').read_text().strip(), 'touchbar')
+        alternate = self.root/f'boot/loader/entries/{self.new_id}{TAG}.conf'
+        self.assertIn('Experimental MacBook T1 test', alternate.read_text())
+        self.assertNotIn('firmware_class.path', alternate.read_text())
+        self.assertNotIn('acpi_backlight=native', alternate.read_text())
+        self.assertEqual(self.saved(), self.base_id+TAG)
+        (self.root/'next_entry').unlink()
+        self.write('proc/cmdline', 'root=UUID=test mbp132_trial=alpha6')
+        self.call('scan', PREVIEW='yes', RUNNING=NEW, HEALTH='fail', ok=False)
+        self.assertEqual(self.saved(), self.base_id+TAG)
+        self.call('scan', PREVIEW='yes', RUNNING=NEW)
+        self.assertEqual(self.saved(), self.new_id+TAG)
+        self.assertIn('T1 Support (experimental)', alternate.read_text())
+
+    def test_preview_on_another_model_does_not_touch_grub(self):
+        self.write('sys/class/dmi/id/product_name', 'MacBookPro13,3\n')
+        self.write(self.state/'profile', 'MacBookPro14,3 touchbar\n')
+        self.call('add', NEW, PREVIEW='yes', ok=False)
+        self.assertEqual(self.saved(), self.new_id)
+        self.assertFalse(self.candidate.exists())
 
     def test_failed_build_and_explicit_retry(self):
         self.call('add', NEW, BUILD='fail', ok=False)

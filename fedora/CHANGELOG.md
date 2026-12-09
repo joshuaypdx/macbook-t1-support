@@ -19,3 +19,10 @@
 - Package the utility directly as a native binary RPM and SRPM. Support fresh install and adoption of Beta 1. Replace visible release and boot branding while preserving legacy identifiers embedded in already-built images.
 - Add exact kernel RPM dependencies, active-install DNF protection, kernel-install rebuild hook, local source cache, post-boot health service, update-check, offline transaction and Secure Boot guards. Limit promotion to a verified running trial with connected Wi-Fi and a stock recovery entry.
 - Initialize recorded IDs together before staging, retain the failed-build log, and make partial service cleanup retryable. Each new normal kernel gets its own staged profile. A verified trial is promoted automatically; an unsuccessful trial falls back. There are no firmware flashes or live driver rebinds.
+
+## Fedora 0.9.0 RC4
+
+- Add separate Touch Bar, audio, Wi-Fi and keyboard backlight trials on eligible T1 models using Ubuntu's model and subsystem checks.
+- Preserve the selected features across Fedora kernel trials and retain the stock and known-good recovery entries.
+- Keep the MacBookPro13,2 full installation and existing startup IDs compatible with RC3.2.
+

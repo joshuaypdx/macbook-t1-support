@@ -2,7 +2,7 @@
 # MacBook T1 Support for Fedora 0.9.0-rc.3.2
 set -Eeuo pipefail
 umask 022
-VERSION=0.9.0-rc.3.2
+VERSION=0.9.0-rc.4
 TARGET=
 STATE=/var/lib/mbp132-fedora-alpha6
 UNIT=mbp132-alpha6-keyboard.service
@@ -21,7 +21,7 @@ SOURCE_CACHE=
 fail(){ echo "ERROR: $*" >&2; exit 1; }
 confirm(){ local a; read -r -p "$1 Type $2 to continue: " a; [[ $a == "$2" ]] || fail 'Cancelled.'; }
 base_check(){
-  [[ $(cat /sys/class/dmi/id/product_name) == MacBookPro13,2 ]] || fail 'Wrong Mac model.'
+  load_hardware_profile
   [[ $(. /etc/os-release; echo "$ID:$VERSION_ID") == fedora:45 ]] || fail 'Requires Fedora 45.'
   [[ $(uname -m) == x86_64 ]] || fail 'Requires x86_64.'
   [[ -d /sys/firmware/efi ]] || fail 'Requires UEFI boot.'
@@ -183,6 +183,7 @@ recover_failed_trial(){
   archive=$(mktemp -d /var/lib/mbp132-alpha6-failed.XXXXXXXX)
   rm -f -- "$IMG"
   rm -rf -- "$FW"
+  if [[ $PROFILE == preview ]]; then remove_stock_options; fi
   mv -- "$STATE" "$archive/previous-state"
   echo "Incomplete trial staging cleared; previous log preserved in $archive."
 }
@@ -191,8 +192,8 @@ build_image(){
   mkdir "$work/src"; chown "$SUDO_USER" "$work/src"
   # Build as the desktop user. No upstream root install scripts, no DKMS install.
   command -v akmodsbuild >/dev/null && command -v rpm2cpio >/dev/null || fail 'Fedora RPM build or extraction tools missing.'
-  echo 'Stage 2/5: fetch pinned sources and compile audio and Touch Bar drivers' 
-  runuser -u "$SUDO_USER" -- env SOURCE_CACHE="${SOURCE_CACHE:-}" W="$work/src" K="$K" TOUCH_URL="$TOUCH_URL" TOUCH_REF="$TOUCH_REF" WIFI_URL="$WIFI_URL" WIFI_REF="$WIFI_REF" AUDIO_URL="$AUDIO_URL" AUDIO_REF="$AUDIO_REF" bash -euo pipefail <<'BUILD'
+  echo "Stage 2/5: prepare selected features (${FEATURES[*]})"
+  runuser -u "$SUDO_USER" -- env USE_TOUCH="$USE_TOUCH" USE_AUDIO="$USE_AUDIO" USE_WIFI="$USE_WIFI" SOURCE_CACHE="${SOURCE_CACHE:-}" W="$work/src" K="$K" TOUCH_URL="$TOUCH_URL" TOUCH_REF="$TOUCH_REF" WIFI_URL="$WIFI_URL" WIFI_REF="$WIFI_REF" AUDIO_URL="$AUDIO_URL" AUDIO_REF="$AUDIO_REF" bash -euo pipefail <<'BUILD'
 cd "$W"
 fetch(){
   if [[ -n $SOURCE_CACHE ]]; then
@@ -201,100 +202,117 @@ fetch(){
     return
   fi
   git init -q "$1"; git -C "$1" remote add origin "$2"; git -C "$1" fetch --depth=1 origin "$3"; git -C "$1" checkout -q --detach FETCH_HEAD; [[ $(git -C "$1" rev-parse HEAD) == "$3" ]]; }
-fetch touch "$TOUCH_URL" "$TOUCH_REF"
-fetch wifi "$WIFI_URL" "$WIFI_REF"
-fetch audio "$AUDIO_URL" "$AUDIO_REF"
-# Use the pinned Fedora 45 akmod's embedded source RPM and its own build recipe.
-# Extract packages without installing them; never execute their root scriptlets.
-shopt -s nullglob
-kit="$W/audio/rebuild-kit/rpms-fc45"
-[[ -d "$kit" ]] || { echo 'Pinned Fedora 45 RPM kit not found; refusing to substitute another build.'; exit 1; }
-packages=("$kit"/*.rpm)
-((${#packages[@]})) || { echo 'No RPM packages in the pinned Fedora 45 kit'; exit 1; }
-audio_rpms=()
-for pkg in "${packages[@]}"; do
-  name=$(rpm -qp --qf '%{NAME}' "$pkg")
-  if [[ "$name" == akmod-* && "$name" == *cs8409* ]]; then audio_rpms+=("$pkg"); fi
-done
-((${#audio_rpms[@]} == 1)) || { echo 'Expected exactly one CS8409 akmod in pinned Fedora 45 kit'; printf '%s\n' "${audio_rpms[@]}"; exit 1; }
-[[ $(rpm -qp --qf '%{VERSION}' "${audio_rpms[0]}") == 0.1.20261205 ]] || { echo 'Unexpected audio package version'; exit 1; }
-echo 'Using upstream audio RPM:'
-rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "${audio_rpms[0]}"
-mkdir "$W/audio-payload" "$W/audio-rpms" "$W/audio-built"
-(cd "$W/audio-payload"; rpm2cpio "${audio_rpms[0]}" | cpio -id --quiet --no-absolute-filenames)
-mapfile -t srpms < <(find "$W/audio-payload" -type f -name '*.src.rpm')
-((${#srpms[@]} == 1)) || { echo 'Expected one embedded source RPM'; exit 1; }
-# Run as the desktop user; no kernel package or upstream RPM is installed.
-akmodsbuild --kernels "$K" --outputdir "$W/audio-rpms" "${srpms[0]}"
-mapfile -t built_rpms < <(find "$W/audio-rpms" -type f -name '*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*.src.rpm')
-found=0
-for pkg in "${built_rpms[@]}"; do
-  if rpm -qpl "$pkg" | grep -E "snd-hda-codec-cs8409\\.ko(\\.(xz|zst|gz))?$" >/dev/null; then
-    found=$((found+1))
-    mkdir "$W/audio-built/$found"
-    (cd "$W/audio-built/$found"; rpm2cpio "$pkg" | cpio -id --quiet --no-absolute-filenames)
-  fi
-done
-((found == 1)) || { echo "Expected one built codec RPM, found $found"; exit 1; }
-mapfile -t codecs < <(find "$W/audio-built" -type f \( -name 'snd-hda-codec-cs8409.ko' -o -name 'snd-hda-codec-cs8409.ko.xz' -o -name 'snd-hda-codec-cs8409.ko.zst' -o -name 'snd-hda-codec-cs8409.ko.gz' \))
-((${#codecs[@]} == 1)) || { echo 'Expected one built codec binary'; exit 1; }
-case "${codecs[0]}" in
-  *.xz) xz -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
-  *.zst) zstd -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
-  *.gz) gzip -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
-  *) cp "${codecs[0]}" "$W/snd-hda-codec-cs8409.ko" ;;
-esac
-# Ensure the known T1 ACPI power guard exists before compiling.
-grep -q 'skip_acpi_power' touch/apple-ib-drv/apple-ibridge.c
-make -j2 -C "/usr/src/kernels/$K" M="$W/touch/apple-ib-drv" modules
-
+if ((USE_WIFI)); then fetch wifi "$WIFI_URL" "$WIFI_REF"; fi
+if ((USE_AUDIO)); then
+  fetch audio "$AUDIO_URL" "$AUDIO_REF"
+  # Use the pinned Fedora 45 akmod's embedded source RPM and its own build recipe.
+  # Extract packages without installing them; never execute their root scriptlets.
+  shopt -s nullglob
+  kit="$W/audio/rebuild-kit/rpms-fc45"
+  [[ -d "$kit" ]] || { echo 'Pinned Fedora 45 RPM kit not found; refusing to substitute another build.'; exit 1; }
+  packages=("$kit"/*.rpm)
+  ((${#packages[@]})) || { echo 'No RPM packages in the pinned Fedora 45 kit'; exit 1; }
+  audio_rpms=()
+  for pkg in "${packages[@]}"; do
+    name=$(rpm -qp --qf '%{NAME}' "$pkg")
+    if [[ "$name" == akmod-* && "$name" == *cs8409* ]]; then audio_rpms+=("$pkg"); fi
+  done
+  ((${#audio_rpms[@]} == 1)) || { echo 'Expected exactly one CS8409 akmod in pinned Fedora 45 kit'; printf '%s\n' "${audio_rpms[@]}"; exit 1; }
+  [[ $(rpm -qp --qf '%{VERSION}' "${audio_rpms[0]}") == 0.1.20261205 ]] || { echo 'Unexpected audio package version'; exit 1; }
+  echo 'Using upstream audio RPM:'
+  rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' "${audio_rpms[0]}"
+  mkdir "$W/audio-payload" "$W/audio-rpms" "$W/audio-built"
+  (cd "$W/audio-payload"; rpm2cpio "${audio_rpms[0]}" | cpio -id --quiet --no-absolute-filenames)
+  mapfile -t srpms < <(find "$W/audio-payload" -type f -name '*.src.rpm')
+  ((${#srpms[@]} == 1)) || { echo 'Expected one embedded source RPM'; exit 1; }
+  # Run as the desktop user; no kernel package or upstream RPM is installed.
+  akmodsbuild --kernels "$K" --outputdir "$W/audio-rpms" "${srpms[0]}"
+  mapfile -t built_rpms < <(find "$W/audio-rpms" -type f -name '*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' ! -name '*.src.rpm')
+  found=0
+  for pkg in "${built_rpms[@]}"; do
+    if rpm -qpl "$pkg" | grep -E "snd-hda-codec-cs8409\\.ko(\\.(xz|zst|gz))?$" >/dev/null; then
+      found=$((found+1))
+      mkdir "$W/audio-built/$found"
+      (cd "$W/audio-built/$found"; rpm2cpio "$pkg" | cpio -id --quiet --no-absolute-filenames)
+    fi
+  done
+  ((found == 1)) || { echo "Expected one built codec RPM, found $found"; exit 1; }
+  mapfile -t codecs < <(find "$W/audio-built" -type f \( -name 'snd-hda-codec-cs8409.ko' -o -name 'snd-hda-codec-cs8409.ko.xz' -o -name 'snd-hda-codec-cs8409.ko.zst' -o -name 'snd-hda-codec-cs8409.ko.gz' \))
+  ((${#codecs[@]} == 1)) || { echo 'Expected one built codec binary'; exit 1; }
+  case "${codecs[0]}" in
+    *.xz) xz -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
+    *.zst) zstd -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
+    *.gz) gzip -dc "${codecs[0]}" > "$W/snd-hda-codec-cs8409.ko" ;;
+    *) cp "${codecs[0]}" "$W/snd-hda-codec-cs8409.ko" ;;
+  esac
+fi
+if ((USE_TOUCH)); then
+  fetch touch "$TOUCH_URL" "$TOUCH_REF"
+  # Ensure the known T1 ACPI power guard exists before compiling.
+  grep -q 'skip_acpi_power' touch/apple-ib-drv/apple-ibridge.c
+  make -j2 -C "/usr/src/kernels/$K" M="$W/touch/apple-ib-drv" modules
+fi
 BUILD
   local t="$work/src/touch/apple-ib-drv" m v file note
   mkdir -p "$work/modules" "$work/config" "$work/upper" "$work/overlay-work" "$work/merged"
-  for m in "$t/apple-ibridge.ko" "$t/apple-touchbar.ko" "$work/src/snd-hda-codec-cs8409.ko"; do
+  local -a compiled=() patched cfgs=() extra=()
+  mapfile -t patched < <(profile_modules)
+  if ((USE_TOUCH)); then compiled+=("$t/apple-ibridge.ko" "$t/apple-touchbar.ko"); fi
+  if ((USE_AUDIO)); then compiled+=("$work/src/snd-hda-codec-cs8409.ko"); fi
+  for m in "${compiled[@]}"; do
     [[ -f $m && ! -L $m ]] || fail "Missing compiled module: $m"
     v=$(modinfo -F vermagic "$m"); [[ ${v%% *} == "$K" ]] || fail "Module ABI mismatch: $v"
     install -m 0644 "$m" "$work/modules/"
   done
-  if ! strings "$work/modules/snd-hda-codec-cs8409.ko" | grep -F 'trying APPLE' >/dev/null; then
-    echo 'Note: old Apple diagnostic string absent; checking upstream RPM provenance and module build IDs instead.'
+  if ((USE_AUDIO)); then
+    if ! strings "$work/modules/snd-hda-codec-cs8409.ko" | grep -F 'trying APPLE' >/dev/null; then
+      echo 'Note: old Apple diagnostic string absent; checking upstream RPM provenance and module build IDs instead.'
+    fi
+    local stock_audio
+    stock_audio=$(modinfo -k "$K" -n snd_hda_codec_cs8409)
+    case "$stock_audio" in
+      *.xz) xz -dc "$stock_audio" > "$work/stock-audio.ko" ;;
+      *.zst) zstd -dc "$stock_audio" > "$work/stock-audio.ko" ;;
+      *.gz) gzip -dc "$stock_audio" > "$work/stock-audio.ko" ;;
+      *) cp "$stock_audio" "$work/stock-audio.ko" ;;
+    esac
+    objcopy -O binary --only-section=.note.gnu.build-id "$work/stock-audio.ko" "$work/stock-audio.id"
+    objcopy -O binary --only-section=.note.gnu.build-id "$work/modules/snd-hda-codec-cs8409.ko" "$work/patched-audio.id"
+    [[ -s $work/stock-audio.id && -s $work/patched-audio.id ]] || fail 'Cannot compare stock and patched audio fingerprints.'
+    if cmp -s "$work/stock-audio.id" "$work/patched-audio.id"; then fail 'Built audio is identical to the existing driver.'; fi
+    modinfo -k "$K" -n snd_seq >/dev/null || fail 'Missing stock ALSA sequencer module for target kernel.'
+    extra+=(snd_seq)
   fi
-  local stock_audio
-  stock_audio=$(modinfo -k "$K" -n snd_hda_codec_cs8409)
-  case "$stock_audio" in
-    *.xz) xz -dc "$stock_audio" > "$work/stock-audio.ko" ;;
-    *.zst) zstd -dc "$stock_audio" > "$work/stock-audio.ko" ;;
-    *.gz) gzip -dc "$stock_audio" > "$work/stock-audio.ko" ;;
-    *) cp "$stock_audio" "$work/stock-audio.ko" ;;
-  esac
-  objcopy -O binary --only-section=.note.gnu.build-id "$work/stock-audio.ko" "$work/stock-audio.id"
-  objcopy -O binary --only-section=.note.gnu.build-id "$work/modules/snd-hda-codec-cs8409.ko" "$work/patched-audio.id"
-  [[ -s $work/stock-audio.id && -s $work/patched-audio.id ]] || fail 'Cannot compare stock and patched audio fingerprints.'
-  if cmp -s "$work/stock-audio.id" "$work/patched-audio.id"; then fail 'Built audio is identical to the existing driver.'; fi
-  modinfo -k "$K" -n snd_seq >/dev/null || fail 'Missing stock ALSA sequencer module for target kernel.'
-  modinfo -k "$K" -n brcmfmac_wcc >/dev/null || fail 'Missing stock Broadcom WCC companion module for target kernel.'
-  modinfo -p "$work/modules/apple-ibridge.ko" | grep -q '^skip_acpi_power:' || fail 'Compiled T1 guard unavailable.'
-  printf 'options apple_ibridge skip_acpi_power=1\n' > "$work/config/mbp132-alpha6.conf"
-  cat > "$work/config/99-mbp132-alpha6-ibridge.rules" <<'RULE'
+  if ((USE_TOUCH)); then
+    modinfo -p "$work/modules/apple-ibridge.ko" | grep -q '^skip_acpi_power:' || fail 'Compiled T1 guard unavailable.'
+    printf 'options apple_ibridge skip_acpi_power=1\n' > "$work/config/mbp132-alpha6.conf"
+    cat > "$work/config/99-mbp132-alpha6-ibridge.rules" <<'RULE'
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8600", ATTR{bConfigurationValue}="1"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8600", TEST=="power/control", ATTR{power/control}="on"
 RULE
-  # Stage calibration in a nonstandard search directory, selected only by the trial boot.
-  local nv="$work/src/wifi/firmware/brcmfmac43602-pcie.txt"
-  [[ -f $nv && ! -L $nv ]] || fail 'Pinned NVRAM source missing.'
-  grep -Eiq '^vendid=0x14e4[[:space:]]*$' "$nv" && grep -Eiq '^devid=0x43ba[[:space:]]*$' "$nv" && grep -Eiq '^boardtype=0x073e[[:space:]]*$' "$nv" || fail 'Unexpected NVRAM template identifiers.'
-  [[ $(grep -c '^macaddr=' "$nv") == 1 ]] || fail 'Unexpected NVRAM MAC entry.'
-  mkdir -p "$work/wifi/brcm"
-  sed "s/^macaddr=.*/macaddr=$mac/" "$nv" > "$work/wifi/brcm/brcmfmac43602-pcie.txt"
-  cp "$work/wifi/brcm/brcmfmac43602-pcie.txt" "$work/wifi/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt"
-  if (( preserve_wifi )); then
-    cmp -s -- "$previous_nv" "$work/wifi/brcm/brcmfmac43602-pcie.txt" || fail 'Pinned template does not reproduce Alpha 5 calibration; no Wi-Fi settings changed.'
-    cmp -s -- "$previous_model" "$work/wifi/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt" || fail 'Model calibration mismatch.'
+  cfgs+=(etc/modprobe.d/mbp132-alpha6.conf etc/udev/rules.d/99-mbp132-alpha6-ibridge.rules)
   fi
-  if [[ $STATE == "$BASE_STATE" ]]; then
-    install -d -m 0755 "$FW/brcm"
-    install -m 0644 "$work/wifi/brcm/"*.txt "$FW/brcm/"
-    if command -v restorecon >/dev/null; then restorecon -R "$FW"; fi
+  local wifi_model="brcmfmac43602-pcie.Apple Inc.-$MODEL.txt"
+  if ((USE_WIFI)); then
+    modinfo -k "$K" -n brcmfmac_wcc >/dev/null || fail 'Missing stock Broadcom WCC companion module for target kernel.'
+    extra+=(brcmfmac brcmfmac_wcc)
+    # Stage calibration in a nonstandard search directory, selected only by the trial boot.
+    local nv="$work/src/wifi/firmware/brcmfmac43602-pcie.txt"
+    [[ -f $nv && ! -L $nv ]] || fail 'Pinned NVRAM source missing.'
+    grep -Eiq '^vendid=0x14e4[[:space:]]*$' "$nv" && grep -Eiq '^devid=0x43ba[[:space:]]*$' "$nv" && grep -Eiq '^boardtype=0x073e[[:space:]]*$' "$nv" || fail 'Unexpected NVRAM template identifiers.'
+    [[ $(grep -c '^macaddr=' "$nv") == 1 ]] || fail 'Unexpected NVRAM MAC entry.'
+    mkdir -p "$work/wifi/brcm"
+    sed "s/^macaddr=.*/macaddr=$mac/" "$nv" > "$work/wifi/brcm/brcmfmac43602-pcie.txt"
+    cp "$work/wifi/brcm/brcmfmac43602-pcie.txt" "$work/wifi/brcm/$wifi_model"
+    if (( preserve_wifi )); then
+      cmp -s -- "$previous_nv" "$work/wifi/brcm/brcmfmac43602-pcie.txt" || fail 'Pinned template does not reproduce Alpha 5 calibration; no Wi-Fi settings changed.'
+      cmp -s -- "$previous_model" "$work/wifi/brcm/$wifi_model" || fail 'Model calibration mismatch.'
+    fi
+    if [[ $STATE == "$BASE_STATE" ]]; then
+      install -d -m 0755 "$FW/brcm"
+      install -m 0644 "$work/wifi/brcm/"*.txt "$FW/brcm/"
+      if command -v restorecon >/dev/null; then restorecon -R "$FW"; fi
+    fi
   fi
   echo 'Stage 3/5: create isolated gzip-compressed trial initramfs (bypasses mismatched zstd; normal module tree is not changed)'
   # A trial on an external Btrfs root needs the same early storage stack as the stock boot.
@@ -302,31 +320,39 @@ RULE
   stock_modules "$work/stock-list" > "$work/stock-modules"
   [[ -s $work/stock-modules ]] || fail 'Could not identify drivers in the running kernel stock image.'
   # Overlay in a private mount namespace; only dracut sees the replacement modules.
-  unshare --mount --propagation private bash -euo pipefail -s -- "$work" "$K" "$IMG" "$FW" <<'IMAGE'
-w=$1; k=$2; img=$3; fw=$4; tree=/usr/lib/modules/$k
+  unshare --mount --propagation private bash -euo pipefail -s -- "$work" "$K" "$IMG" "$FW" "${patched[*]}" "${extra[*]}" "${cfgs[@]}" <<'IMAGE'
+w=$1; k=$2; img=$3; fw=$4; driver_list=$5; extra=$6; shift 6
+tree=/usr/lib/modules/$k
+read -r -a drivers <<< "$driver_list"
+args=()
+for config; do args+=(--include "$w/config/${config##*/}" "/$config"); done
 mount -t overlay overlay -o "lowerdir=$tree,upperdir=$w/upper,workdir=$w/overlay-work" "$w/merged"
 mount --bind "$w/merged" "$tree"
 mkdir -p "$tree/updates/mbp132-alpha6"
-cp "$w/modules/"*.ko "$tree/updates/mbp132-alpha6/"
+if (( ${#drivers[@]} )); then
+  cp "$w/modules/"*.ko "$tree/updates/mbp132-alpha6/"
+  args+=(--force-drivers "$driver_list")
+fi
 depmod -a "$k"
-for m in apple_ibridge apple_touchbar snd_hda_codec_cs8409; do
+for m in "${drivers[@]}"; do
   p=$(modinfo -k "$k" -n "$m"); [[ $p == */updates/mbp132-alpha6/* ]] || { echo "Wrong module selected: $p"; exit 1; }
 done
 # Early load lets the T1 driver claim its hardware. No live rebind.
 # Log the actual dependency plan (including binary index lookup) before packaging.
+if [[ " $driver_list " == *' snd_hda_codec_cs8409 '* ]]; then
 plan=$(modprobe -S "$k" --show-depends snd_hda_codec_cs8409)
 printf '%s\n' "$plan"
 grep -F '/updates/mbp132-alpha6/snd-hda-codec-cs8409.ko' <<< "$plan" >/dev/null || { echo 'Wrong audio module in modprobe dependency plan'; exit 1; }
-modprobe -S "$k" --show-depends brcmfmac_wcc
 # Fedora dist-alsa.conf loads snd-seq via an install command for snd-pcm.
 # It is not a normal ELF dependency, so explicitly include it in the image.
 modprobe -S "$k" --show-depends snd_seq
-# Include both Broadcom modules; let normal modalias probing initialise Wi-Fi.
-dracut --force --hostonly --gzip --add-drivers "$(paste -sd ' ' "$w/stock-modules") snd_seq brcmfmac brcmfmac_wcc" --force-drivers 'apple_ibridge apple_touchbar snd_hda_codec_cs8409'  \
-  --include "$w/config/mbp132-alpha6.conf" /etc/modprobe.d/mbp132-alpha6.conf \
-  --include "$w/config/99-mbp132-alpha6-ibridge.rules" /etc/udev/rules.d/99-mbp132-alpha6-ibridge.rules \
-  --include "$fw" "$fw" \
-  "$img" "$k"
+fi
+if [[ " $extra " == *' brcmfmac_wcc '* ]]; then
+  modprobe -S "$k" --show-depends brcmfmac_wcc
+  args+=(--include "$fw" "$fw")
+fi
+dracut --force --hostonly --gzip --add-drivers "$(paste -sd ' ' "$w/stock-modules") $extra" \
+  "${args[@]}" "$img" "$k"
 IMAGE
   lsinitrd "$IMG" > "$work/initrd-list"
   stock_modules "$work/initrd-list" > "$work/trial-modules"
@@ -339,34 +365,45 @@ IMAGE
       fail "Trial image is missing stock dracut component $m."
     fi
   done
-  for m in apple-ibridge.ko apple-touchbar.ko snd-hda-codec-cs8409.ko; do grep -F "updates/mbp132-alpha6/$m" "$work/initrd-list" >/dev/null || fail "Trial image missing $m"; done
-  grep -F 'mbp132-alpha6/brcm/brcmfmac43602-pcie.txt' "$work/initrd-list" >/dev/null || fail 'Trial image missing Wi-Fi calibration.'
-  grep -F 'mbp132-alpha6/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt' "$work/initrd-list" >/dev/null || fail 'Trial image missing model-specific Wi-Fi calibration.'
-  grep -E 'brcmfmac43602-pcie[^/]*\.bin([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing stock BCM43602 binary firmware.'
-  grep -E 'brcmfmac\.ko([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing Wi-Fi driver.'
-  grep -E 'brcmfmac[-_]wcc\.ko([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing Broadcom WCC companion.'
-  grep -Fxq snd_seq "$work/trial-modules" || fail 'Trial image missing snd_seq (Fedora ALSA install-command dependency).'
+  for m in "${patched[@]}"; do
+    grep -F "updates/mbp132-alpha6/${m//_/-}.ko" "$work/initrd-list" >/dev/null || fail "Trial image missing $m."
+  done
+  if ((USE_WIFI)); then
+    grep -F 'mbp132-alpha6/brcm/brcmfmac43602-pcie.txt' "$work/initrd-list" >/dev/null || fail 'Trial image missing Wi-Fi calibration.'
+    grep -F "mbp132-alpha6/brcm/$wifi_model" "$work/initrd-list" >/dev/null || fail 'Trial image missing model-specific Wi-Fi calibration.'
+    grep -E 'brcmfmac43602-pcie[^/]*\.bin([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing stock BCM43602 binary firmware.'
+    grep -E 'brcmfmac\.ko([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing Wi-Fi driver.'
+    grep -E 'brcmfmac[-_]wcc\.ko([.]|[[:space:]]|$)' "$work/initrd-list" >/dev/null || fail 'Trial image missing Broadcom WCC companion.'
+  fi
+  if ((USE_AUDIO)); then
+    grep -Fxq snd_seq "$work/trial-modules" || fail 'Trial image missing snd_seq (Fedora ALSA install-command dependency).'
+  fi
   # Fully unpack to resolve CPIO hardlinks before comparing firmware or module bytes.
   mkdir -m 0700 "$work/unpacked"
   (cd "$work/unpacked" && lsinitrd --unpack "$IMG") || fail 'Cannot unpack trial image for verification.'
   local p expected actual
-  for p in 'brcmfmac43602-pcie.txt' 'brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt'; do
-    expected="$FW/brcm/$p"; actual="$work/unpacked$FW/brcm/$p"
-    [[ -f $actual && ! -L $actual && -s $actual ]] && cmp -s -- "$expected" "$actual" || fail "Trial Wi-Fi calibration mismatch: $p"
-    echo "Verified Wi-Fi calibration: $p"
-  done
-  for p in 'etc/modprobe.d/mbp132-alpha6.conf' 'etc/udev/rules.d/99-mbp132-alpha6-ibridge.rules'; do
+  if ((USE_WIFI)); then
+    for p in brcmfmac43602-pcie.txt "$wifi_model"; do
+      expected="$FW/brcm/$p"; actual="$work/unpacked$FW/brcm/$p"
+      [[ -f $actual && ! -L $actual && -s $actual ]] && cmp -s -- "$expected" "$actual" || fail "Trial Wi-Fi calibration mismatch: $p"
+      echo "Verified Wi-Fi calibration: $p"
+    done
+  fi
+  for p in "${cfgs[@]}"; do
     actual="$work/unpacked/$p"
     [[ -f $actual && ! -L $actual && -s $actual ]] && cmp -s -- "$work/config/${p##*/}" "$actual" || fail "Trial configuration mismatch: $p"
   done
-  for m in apple_ibridge apple_touchbar snd_hda_codec_cs8409; do
+  for m in "${patched[@]}"; do
     actual=$(modinfo -b "$work/unpacked" -k "$K" -n "$m")
     [[ $actual == */updates/mbp132-alpha6/* ]] || fail "Packaged binary dependency index selects the wrong $m."
   done
-  cp "$work/unpacked/usr/lib/modules/$K/modules.dep" "$work/image-deps"
-  grep -E '^updates/mbp132-alpha6/snd-hda-codec-cs8409\.ko:' "$work/image-deps" >/dev/null || fail 'Trial dependency index does not select patched audio.'
-  for m in "$work/modules/"*.ko; do
-    file=$(basename "$m")
+  if ((USE_AUDIO)); then
+    cp "$work/unpacked/usr/lib/modules/$K/modules.dep" "$work/image-deps"
+    grep -E '^updates/mbp132-alpha6/snd-hda-codec-cs8409\.ko:' "$work/image-deps" >/dev/null || fail 'Trial dependency index does not select patched audio.'
+  fi
+  for m in "${patched[@]}"; do
+    file=${m//_/-}.ko
+    m="$work/modules/$file"
     actual="$work/unpacked/usr/lib/modules/$K/updates/mbp132-alpha6/$file"
     [[ -f $actual && ! -L $actual && -s $actual ]] || fail "Missing unpacked driver: $file"
     cp "$actual" "$work/check.ko"
@@ -374,41 +411,50 @@ IMAGE
     objcopy -O binary --only-section=.note.gnu.build-id "$work/check.ko" "$work/image.id"
     [[ -s $work/source.id && -s $work/image.id ]] && cmp -s "$work/source.id" "$work/image.id" || fail "Trial image build ID mismatch: $file"
   done
-  grep -F '99-mbp132-alpha6-ibridge.rules' "$work/initrd-list" >/dev/null || fail 'Trial image missing T1 rule.'
-  grep -F 'mbp132-alpha6.conf' "$work/initrd-list" >/dev/null || fail 'Trial image missing safety config.'
   rm -rf -- "$work/unpacked"
-  echo 'PASS: snd_seq, Broadcom WCC, firmware bytes, and patched driver fingerprints verified.'
+  echo 'PASS: Stock boot components and selected trial files verified.'
   mkdir "$STATE/build-ids"
-  for m in "$work/modules/"*.ko; do
-    file=$(basename "$m" .ko)
-    note="$STATE/build-ids/${file//-/_}"
+  for file in "${patched[@]}"; do
+    m="$work/modules/${file//_/-}.ko"
+    note="$STATE/build-ids/$file"
     objcopy -O binary --only-section=.note.gnu.build-id "$m" "$note"
     [[ -s $note ]] || fail "Compiled $file lacks a GNU build ID."
   done
   {
-    echo "Audio source: $AUDIO_REF (Fedora 45 akmod build, no RPM installation)"
-    echo "Kernel: $K"
-    echo "Audio boot fix: explicitly includes snd_seq; verified in trial image."
-    echo "Wi-Fi calibration: verified by full archive extraction."
-    echo "Touch Bar source: $TOUCH_REF"
-    echo "Wi-Fi source: $WIFI_REF"
-    (cd "$STATE/build-ids" && sha256sum -- *)
+    printf 'Model: %s\nFeatures: %s\nKernel: %s\n' "$MODEL" "${FEATURES[*]}" "$K"
+    if ((USE_AUDIO)); then echo "Audio source: $AUDIO_REF (Fedora 45 akmod build, no RPM installation)"; fi
+    if ((USE_TOUCH)); then echo "Touch Bar source: $TOUCH_REF"; fi
+    if ((USE_WIFI)); then echo "Verified Wi-Fi source: $WIFI_REF"; fi
+    if (( ${#patched[@]} )); then (cd "$STATE/build-ids" && sha256sum -- *); fi
   } > "$STATE/build-summary"
 }
 write_entry(){
   # Preserve root, storage and all existing boot arguments except backlight selection.
   # Only the alternate entry gets native brightness and our boot flag.
-  awk -v k="$K" -v id="$TAG" '
-    /^title[[:space:]]/ {split(k,v,"-"); print "title MacBook T1 test (" v[1] ")"; t++; next}
+  local trial_title='MacBook T1 test'
+  if [[ $PROFILE == preview ]]; then trial_title='Experimental MacBook T1 test'; fi
+  awk -v title="$trial_title" -v k="$K" -v id="$TAG" -v backlight="$USE_BACKLIGHT" -v wifi="$USE_WIFI" -v fw="$FW" '
+    /^title[[:space:]]/ {split(k,v,"-"); print "title " title " (" v[1] ")"; t++; next}
     /^initrd[[:space:]]/ {for(i=2;i<=NF;i++) if($i=="/initramfs-" k ".img") {$i="/initramfs-" k "-" id ".img"; n++} print; next}
-    /^options[[:space:]]/ {printf "options"; for(i=2;i<=NF;i++) if($i !~ /^acpi_backlight=/ && $i !~ /^mbp132_trial=/) printf " %s",$i; print " acpi_backlight=native mbp132_trial=alpha6 firmware_class.path=/usr/lib/firmware/mbp132-alpha6"; o++; next}
+    /^options[[:space:]]/ {
+      printf "options";
+      for(i=2;i<=NF;i++) if($i !~ /^mbp132_trial=/ && (!backlight || $i !~ /^acpi_backlight=/)) printf " %s",$i;
+      if(backlight) printf " acpi_backlight=native";
+      printf " mbp132_trial=alpha6";
+      if(wifi) printf " firmware_class.path=%s",fw;
+      print ""; o++; next
+    }
     {print} END {if(t!=1 || n!=1 || o!=1) exit 9}
   ' "$source" > "$work/entry.conf" || fail 'Unexpected BLS syntax; refusing to stage.'
   local temp_entry
   temp_entry=$(mktemp /boot/loader/entries/.mbp132-entry.XXXXXXXX)
   install -m 0644 "$work/entry.conf" "$temp_entry"
   mv -fT "$temp_entry" "$ENTRY"
-  if command -v restorecon >/dev/null; then restorecon "$IMG" "$ENTRY" "/etc/systemd/system/$UNIT" "/etc/systemd/system/$WIFI_UNIT"; fi
+  if command -v restorecon >/dev/null; then
+    restorecon "$IMG" "$ENTRY"
+    if ((USE_BACKLIGHT)); then restorecon "/etc/systemd/system/$UNIT"; fi
+    if ((USE_WIFI)); then restorecon "/etc/systemd/system/$WIFI_UNIT"; fi
+  fi
 }
 trial(){
   valid_release "$K" || fail 'Start from a normal Fedora 45 x86_64 kernel.'
@@ -427,10 +473,13 @@ trial(){
   if compgen -G '/boot/loader/entries/*-mbp132-alpha2.conf' >/dev/null || compgen -G '/boot/initramfs-*-mbp132-alpha2.img' >/dev/null; then fail 'Alpha 2 boot files exist; use its rollback first.'; fi
   [[ ! -e /var/lib/mbp132-fedora-alpha1 ]] || fail 'Alpha 1 staging exists; use its Rollback first.'
   command -v lspci >/dev/null || fail 'PCI utilities missing.'
-  if lspci -Dn | grep -Ei ' (0300|0302): 1002:' >/dev/null; then fail 'Disconnect the AMD eGPU before running this trial.'; fi
+  # The 15-inch preview models can have an internal Radeon.
+  if [[ $PROFILE == full ]] && lspci -Dn | grep -Ei ' (0300|0302): 1002:' >/dev/null; then
+    fail 'Disconnect the AMD eGPU before running this trial.'
+  fi
   command -v gzip >/dev/null || fail 'gzip unavailable.'
   if [[ -r /boot/config-$K ]]; then grep -qx 'CONFIG_RD_GZIP=y' "/boot/config-$K" || fail 'Running kernel lacks gzip initramfs support.'; fi
-  if grep -Eq '(^|[[:space:]])mbp132_trial=' /proc/cmdline; then fail 'Boot normal Fedora before building hardware support.'; fi
+  if grep -Eq '(^|[[:space:]])(mbp132_trial|mbp132_egpu)=' /proc/cmdline; then fail 'Boot normal Fedora before building hardware support.'; fi
   if [[ -e /var/lib/mbp132-fedora-alpha4 || -e /var/lib/mbp132-fedora-alpha5 ]]; then
     echo 'Earlier trials are retained unchanged as separate recovery options.'
   fi
@@ -439,41 +488,43 @@ trial(){
   [[ ! -e $FW && ! -L $FW && ! -e /etc/systemd/system/$WIFI_UNIT && ! -L /etc/systemd/system/$WIFI_UNIT && ! -e /etc/systemd/system/multi-user.target.wants/$WIFI_UNIT && ! -L /etc/systemd/system/multi-user.target.wants/$WIFI_UNIT ]] || fail 'Wi-Fi trial paths already exist.'
   [[ ! -e $STATE && ! -e /etc/systemd/system/$UNIT && ! -L /etc/systemd/system/$UNIT ]] || fail 'Previous trial exists; use Rollback first.'
   [[ ! -e /etc/systemd/system/multi-user.target.wants/$UNIT && ! -L /etc/systemd/system/multi-user.target.wants/$UNIT ]] || fail 'Existing unit link; stop.'
-  local orig source free rootfree wifi_dev mac
-  [[ $(cat /sys/bus/pci/devices/0000:02:00.0/vendor) == 0x14e4 && $(cat /sys/bus/pci/devices/0000:02:00.0/device) == 0x43ba && $(cat /sys/bus/pci/devices/0000:02:00.0/subsystem_vendor) == 0x106b && $(cat /sys/bus/pci/devices/0000:02:00.0/subsystem_device) == 0x0157 ]] || fail 'BCM43602 PCI board does not match verified MacBookPro13,2 target.'
-  local -a wifi_devs=(/sys/bus/pci/devices/0000:02:00.0/net/*)
-  local previous_nv=/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.txt
-  local previous_model='/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt'
-  local preserve_wifi=0
-  if [[ -f /var/lib/mbp132-fedora-alpha5/ready ]]; then
-    [[ -f $previous_nv && ! -L $previous_nv && -s $previous_nv && -f $previous_model && ! -L $previous_model && -s $previous_model ]] || fail 'Alpha 5 calibration missing; refusing to change the known working Wi-Fi settings.'
-    cmp -s -- "$previous_nv" "$previous_model" || fail 'Alpha 5 calibration files differ; collect a report.'
-    mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
-    preserve_wifi=1
-    echo 'Preserving the exact Alpha 5 Wi-Fi calibration and MAC.'
-  elif ((${#wifi_devs[@]} == 1)) && [[ -r ${wifi_devs[0]}/address ]]; then
-    wifi_dev=${wifi_devs[0]##*/}
-    mac=$(cat "${wifi_devs[0]}/address")
-  elif [[ ! -L /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /var/lib/mbp132-fedora-alpha4/ready ]]; then
-    mac=$(sed -n 's/^macaddr=//p' /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt)
-    echo 'No unique stock Wi-Fi interface; reusing previously staged Alpha 4 calibration MAC.'
-  else
-    fail 'Cannot identify a Wi-Fi interface or previous calibration MAC.'
+  local orig source free rootfree wifi_dev mac wifi_pci
+  check_feature_hardware
+  if ((USE_WIFI)); then
+    wifi_pci=$(profile_wifi_pci) || fail 'Expected a unique BCM43602 Wi-Fi board (Apple 106b:0157).'
+    local -a wifi_devs=("$wifi_pci"/net/*)
+    local previous_nv=/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.txt
+    local previous_model='/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt'
+    local preserve_wifi=0
+    if [[ $PROFILE == full && -f /var/lib/mbp132-fedora-alpha5/ready ]]; then
+      [[ -f $previous_nv && ! -L $previous_nv && -s $previous_nv && -f $previous_model && ! -L $previous_model && -s $previous_model ]] || fail 'Alpha 5 calibration missing; refusing to change the known working Wi-Fi settings.'
+      cmp -s -- "$previous_nv" "$previous_model" || fail 'Alpha 5 calibration files differ; collect a report.'
+      mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
+      preserve_wifi=1
+      echo 'Preserving the exact Alpha 5 Wi-Fi calibration and MAC.'
+    elif ((${#wifi_devs[@]} == 1)) && [[ -r ${wifi_devs[0]}/address ]]; then
+      wifi_dev=${wifi_devs[0]##*/}
+      mac=$(cat "${wifi_devs[0]}/address")
+    elif [[ $PROFILE == full && ! -L /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /var/lib/mbp132-fedora-alpha4/ready ]]; then
+      mac=$(sed -n 's/^macaddr=//p' /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt)
+      echo 'No unique stock Wi-Fi interface; reusing previously staged Alpha 4 calibration MAC.'
+    else
+      fail 'Cannot identify a Wi-Fi interface or previous calibration MAC.'
+    fi
+    [[ $mac =~ ^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$ ]] || fail 'Invalid current Wi-Fi address.'
+    [[ $mac != 00:00:00:00:00:00 && $mac != ff:ff:ff:ff:ff:ff ]] || fail 'Invalid Wi-Fi address.'
+    # Avoid a shared Broadcom placeholder. Use a unique local address only if needed.
+    if [[ $mac == 00:90:4c:* && $preserve_wifi == 0 ]]; then
+      mac=02:$(od -An -N5 -tx1 /dev/urandom | xargs | tr ' ' ':')
+      echo 'Broadcom placeholder detected; a local trial MAC will be used. You may need to reconnect Wi-Fi.'
+    fi
   fi
-  [[ $mac =~ ^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$ ]] || fail 'Invalid current Wi-Fi address.'
-  [[ $mac != 00:00:00:00:00:00 && $mac != ff:ff:ff:ff:ff:ff ]] || fail 'Invalid Wi-Fi address.'
-  # Avoid a shared Broadcom placeholder. Use a unique local address only if needed.
-  if [[ $mac == 00:90:4c:* && $preserve_wifi == 0 ]]; then
-    mac=02:$(od -An -N5 -tx1 /dev/urandom | xargs | tr ' ' ':')
-    echo 'Broadcom placeholder detected; a local trial MAC will be used. You may need to reconnect Wi-Fi.'
+  if [[ $PROFILE == preview ]] && ((USE_AUDIO)); then
+    case "$(modinfo -k "$K" -n snd_hda_codec_cs8409)" in
+      /lib/modules/"$K"/kernel/*|/usr/lib/modules/"$K"/kernel/*) ;;
+      *) fail 'The experimental audio trial requires Fedora’s stock CS8409 driver.' ;;
+    esac
   fi
-  local codec matched=0
-  for codec in /proc/asound/card*/codec#*; do
-    [[ -r $codec ]] || continue
-    if grep -Fqx 'Vendor Id: 0x10138409' "$codec" && grep -Fqx 'Subsystem Id: 0x106b3600' "$codec"; then matched=1; fi
-  done
-  (( matched )) || fail 'Expected Apple CS8409 audio subsystem 106b:3600 was not detected.'
-  lsusb -d 05ac:8600 >/dev/null || fail 'T1 not enumerated. Fully shut down, then try again.'
   orig=$(getenvval saved_entry); [[ $orig =~ ^[a-zA-Z0-9._-]+$ && -f /boot/loader/entries/$orig.conf ]] || fail 'Normal saved GRUB entry cannot be verified.'
   [[ $orig != *-mbp132-alpha1 && $orig != *-mbp132-alpha2 && $orig != *-mbp132-alpha3 && $orig != *-mbp132-alpha4 && $orig != *-mbp132-alpha5 && $orig != *-mbp132-alpha6 ]] || fail 'Saved entry is a previous trial. Boot stock Fedora first.'
   [[ -z $(getenvval next_entry) ]] || fail 'Another one-shot boot is already scheduled.'
@@ -491,20 +542,35 @@ trial(){
   local minboot=$(( $(stat -c %s "/boot/initramfs-$K.img") / 1048576 + 120 ))
   (( minboot >= 220 )) || minboot=220
   (( free >= minboot && rootfree >= 3072 )) || fail "Need at least $minboot MiB free on /boot and 3072 MiB on root for full archive verification. No old images removed."
-  echo 'This will install build prerequisites via DNF, build the pinned upstream Fedora audio RPM, and create a separate boot image.'
-  echo 'No stock module, normal initramfs, EFI file, firmware blob, saved network or Bluetooth configuration will be replaced.
-  Trial includes community BCM43602 calibration and runtime NetworkManager power saving defaults.'
-  echo 'Trial is one boot; the installer, build dependencies and inactive boot entry remain until rollback.'
-  echo 'Hardware to test: Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone.'
-  echo 'The trial builds an Apple CS8409 audio module for this kernel. Start muted; test through GNOME only at low volume. Never use raw ALSA playback.'
-  read -r -p 'Connect power. Prepare the one-reboot trial? [y/N] ' ans || ans=n
-  [[ $ans == [yY] ]] || fail 'Cancelled.'
+  if [[ $PROFILE == full ]]; then
+    echo 'This will install build prerequisites via DNF, build the pinned upstream Fedora audio RPM, and create a separate boot image.'
+    echo 'No stock module, normal initramfs, EFI file, firmware blob, saved network or Bluetooth configuration will be replaced.
+    Trial includes community BCM43602 calibration and runtime NetworkManager power saving defaults.'
+    echo 'Trial is one boot; the installer, build dependencies and inactive boot entry remain until rollback.'
+    echo 'Hardware to test: Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone.'
+    echo 'The trial builds an Apple CS8409 audio module for this kernel. Start muted; test through GNOME only at low volume. Never use raw ALSA playback.'
+    read -r -p 'Connect power. Prepare the one-reboot trial? [y/N] ' ans || ans=n
+    [[ $ans == [yY] ]] || fail 'Cancelled.'
+  else
+    printf 'Experimental %s test: %s. Disconnect external GPUs before the trial.\n' "$MODEL" "${FEATURES[*]}"
+    if ((USE_AUDIO)); then
+      echo 'Start muted in GNOME Sound. Raise volume slightly and stop if playback distorts.'
+    fi
+    if ((USE_WIFI)); then
+      echo 'Continue only after confirming that stock Wi-Fi failed. This trial applies calibration to the matched Apple board.'
+    fi
+    confirm 'Prepare this one-boot test?' TRIAL
+  fi
   local staged
   staged=$(mktemp -d "${STATE}.new.XXXXXXXX")
   printf '%s\n' "$ID" > "$staged/entry-id"; printf '%s\n' "$ORIGINAL" > "$staged/original-id"
   printf '%s\n' "$K" > "$staged/kernel"
+  if [[ $PROFILE == preview ]]; then
+    printf '%s %s\n' "$MODEL" "${FEATURES[*]}" > "$staged/profile"
+  fi
   mv -T -- "$staged" "$STATE"
   enable_retention
+  if [[ $PROFILE == preview ]]; then prepare_stock_options; fi
   # Keep the utility available while it owns the trial and recovery files.
   printf '%s\n' mbp132-support > /etc/dnf/protected.d/mbp132-support-active.conf
   local LOG="$STATE/build.log"; touch "$LOG"; chmod 0644 "$LOG"
@@ -518,7 +584,8 @@ trial(){
   done
   if ((${#missing[@]})); then dnf -y --exclude=kernel-core --exclude=kernel-modules --exclude=kernel-modules-core --exclude=kernel-modules-extra --setopt=installonly_limit=0 --setopt=install_weak_deps=False install "${missing[@]}"; else echo 'Build prerequisites already installed; skipping DNF.'; fi
   build_image
-  echo 'Stage 4/5: write a trial-only keyboard service and boot entry'
+  echo 'Stage 4/5: write the selected trial services and boot entry'
+  if ((USE_BACKLIGHT)); then
   cat > "/etc/systemd/system/$UNIT" <<'SERVICE'
 [Unit]
 Description=MacBook T1 keyboard backlight (trial boot only)
@@ -530,6 +597,8 @@ ExecStart=:/usr/bin/bash -c 'p=/sys/class/leds/spi::kbd_backlight; for i in {1..
 [Install]
 WantedBy=multi-user.target
 SERVICE
+  fi
+  if ((USE_WIFI)); then
   cat > "/etc/systemd/system/$WIFI_UNIT" <<'WIFI_SERVICE'
 [Unit]
 Description=MacBook T1 trial Wi-Fi power saving defaults
@@ -542,7 +611,10 @@ ExecStart=/usr/bin/bash -c 'install -d /run/NetworkManager/conf.d; { echo "[conn
 [Install]
 WantedBy=multi-user.target
 WIFI_SERVICE
-  systemctl daemon-reload; systemctl enable "$UNIT" "$WIFI_UNIT"
+  fi
+  if (( USE_BACKLIGHT || USE_WIFI )); then systemctl daemon-reload; fi
+  if ((USE_BACKLIGHT)); then systemctl enable "$UNIT"; fi
+  if ((USE_WIFI)); then systemctl enable "$WIFI_UNIT"; fi
   write_entry
   touch "$STATE/ready"
   [[ $(getenvval saved_entry) == "$ORIGINAL" && -z $(getenvval next_entry) ]] || fail 'Boot selection changed during build.'
@@ -550,34 +622,53 @@ WIFI_SERVICE
     echo 'Prepared. Your next boot is still stock Fedora. Use retry when ready for a single test boot.'
     return
   fi
-  echo 'Stage 5/5: arm a single trial boot'
+  echo 'Stage 5/5: schedule a single trial boot'
   [[ $(getenvval saved_entry) == "$ORIGINAL" ]] || fail 'Normal saved boot entry changed; refusing to arm.'
   check_offline
   stock_files
   grub2-reboot "$ID"
   [[ $(getenvval next_entry) == "$ID" && $(getenvval saved_entry) == "$ORIGINAL" ]] || fail 'Could not verify one-time boot selection.'
   echo 'Trial ready. Normal default preserved. A subsequent reboot should return to normal Fedora.'
-  echo 'Test Touch Bar, both backlights, Wi-Fi, and speakers and mic through GNOME. Begin muted and keep volume low; no direct ALSA playback or suspend tests yet.'
+  if [[ $PROFILE == full ]]; then
+    echo 'Test Touch Bar, both backlights, Wi-Fi, and speakers and mic through GNOME. Begin muted and keep volume low; no direct ALSA playback or suspend tests yet.'
+  else
+    echo 'Test the selected features and record any regressions.'
+  fi
   echo 'After testing, run mbp132-support again to continue.'
   read -r -p 'Reboot into trial now? [y/N] ' ans || ans=n
-  if [[ $ans == [yY] ]]; then sync; systemctl reboot; else echo 'One-shot trial remains armed for the next reboot.'; fi
+  if [[ $ans == [yY] ]]; then sync; systemctl reboot; else echo 'The one-time trial is ready for the next reboot.'; fi
 }
 running_health(){
-  local m
-  for m in apple_ibridge apple_touchbar snd_hda_codec_cs8409; do
+  local m wifi_pci radio
+  local -a modules radios
+  mapfile -t modules < <(profile_modules)
+  for m in "${modules[@]}"; do
     cmp -s "$STATE/build-ids/$m" "/sys/module/$m/notes/.note.gnu.build-id" || fail "Cannot verify the loaded $m build ID. Collect a report."
   done
-  [[ -d /sys/module/brcmfmac_wcc ]] || fail 'Broadcom WCC not loaded; collect a report.'
-  [[ -d /sys/module/snd_seq ]] || fail 'ALSA sequencer is missing from the running system.'
-  [[ $(basename "$(readlink /sys/bus/pci/devices/0000:02:00.0/driver)") == brcmfmac ]] || fail 'Wi-Fi not bound; collect a report.'
-  [[ $(cat /sys/module/firmware_class/parameters/path 2>/dev/null || true) == "$FW" ]] || fail 'Trial firmware search path not verified.'
-  local -a radios=(/sys/bus/pci/devices/0000:02:00.0/net/*)
-  (( ${#radios[@]} == 1 )) || fail 'Cannot identify the Broadcom interface.'
-  local radio=${radios[0]##*/}
-  LC_ALL=C iw dev "$radio" link | grep '^Connected to ' >/dev/null || fail 'Connect to Wi-Fi before keeping the trial.'
-  LC_ALL=C iw dev "$radio" get power_save | grep -Fx 'Power save: off' >/dev/null || fail 'Wi-Fi power saving is not off after association.'
-  LC_ALL=C aplay -l | grep -E 'CS8409.*Analog|CS42L83.*Analog' >/dev/null || fail 'Analog playback endpoint missing.'
-  LC_ALL=C arecord -l | grep -E 'CS8409.*Analog|CS42L83.*Analog' >/dev/null || fail 'Analog capture endpoint missing.'
+  if [[ $PROFILE == preview ]]; then
+    check_feature_hardware
+    if ((USE_BACKLIGHT)); then
+      [[ $(systemctl show -p Result --value "$UNIT") == success &&
+         $(systemctl show -p ExecMainStartTimestampMonotonic --value "$UNIT") =~ ^[1-9][0-9]*$ ]] ||
+        fail 'The experimental keyboard backlight service did not complete.'
+    fi
+  fi
+  if ((USE_WIFI)); then
+    wifi_pci=$(profile_wifi_pci) || fail 'Wi-Fi board no longer matches.'
+    [[ -d /sys/module/brcmfmac_wcc ]] || fail 'Broadcom WCC not loaded; collect a report.'
+    [[ $(basename "$(readlink "$wifi_pci/driver")") == brcmfmac ]] || fail 'Wi-Fi not bound; collect a report.'
+    [[ $(cat /sys/module/firmware_class/parameters/path 2>/dev/null || true) == "$FW" ]] || fail 'Trial firmware search path not verified.'
+    radios=("$wifi_pci"/net/*)
+    (( ${#radios[@]} == 1 )) || fail 'Cannot identify the Broadcom interface.'
+    radio=${radios[0]##*/}
+    LC_ALL=C iw dev "$radio" link | grep '^Connected to ' >/dev/null || fail 'Connect to Wi-Fi before keeping the trial.'
+    LC_ALL=C iw dev "$radio" get power_save | grep -Fx 'Power save: off' >/dev/null || fail 'Wi-Fi power saving is not off after association.'
+  fi
+  if ((USE_AUDIO)); then
+    [[ -d /sys/module/snd_seq ]] || fail 'ALSA sequencer is missing from the running system.'
+    LC_ALL=C aplay -l | grep -E 'CS8409.*Analog|CS42L83.*Analog' >/dev/null || fail 'Analog playback endpoint missing.'
+    LC_ALL=C arecord -l | grep -E 'CS8409.*Analog|CS42L83.*Analog' >/dev/null || fail 'Analog capture endpoint missing.'
+  fi
 }
 keep(){
   ids; stock_files; [[ -f $STATE/ready && -f $ENTRY && -f $IMG ]] || fail 'Incomplete trial.'
@@ -596,7 +687,7 @@ keep(){
   [[ -z $(getenvval next_entry) || $(getenvval next_entry) == "$ID" ]] || fail 'One-time boot changed while caching sources.'
   [[ $(getenvval saved_entry) == "$ORIGINAL" || $(getenvval saved_entry) == "$ID" ]] || fail 'Default changed while caching sources.'
   owns_menu_entry "$ENTRY" "$K" || fail 'Unexpected MacBook boot entry.'
-  label_menu_entry "$ENTRY" 'Fedora with MacBook Pro T1 Support'
+  label_menu_entry "$ENTRY" "$(profile_menu_title)"
   if [[ $(getenvval next_entry) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry; fi
   grub2-set-default "$ID"; [[ $(getenvval saved_entry) == "$ID" ]] || fail 'Default change not verified.'
   touch "$STATE/kept"; systemctl enable --now mbp132-updates.timer; echo 'Kept. Use Rollback to restore the original default.'
@@ -660,12 +751,14 @@ arm_initial_trial(){
 }
 
 # The automatic worker sources the same build and verification functions.
+source /usr/libexec/mbp132-support/hardware-policy
+source /usr/libexec/mbp132-support/profiles
 source /usr/libexec/mbp132-support/updates-lib
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 source /usr/libexec/mbp132-support/workflow
 SELF=$(readlink -f "$0")
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.3.2' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
+  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.4' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
   exit 0
 fi
 if (( EUID != 0 )); then exec sudo bash "$SELF" "$@"; fi
@@ -679,7 +772,7 @@ if [[ $MODE == status || $MODE == report || $MODE == testing ]]; then
   if [[ -f $BASE_STATE/updates/$K/ready ]]; then STATE=$BASE_STATE/updates/$K; fi
 fi
 case "$MODE" in
-  1|test|install|prepare|2|keep|3|rollback|5|retry|menu|tidy-menu)
+  1|test|install|prepare|2|keep|3|rollback|5|retry|menu|tidy-menu|trial)
     exec 9>/run/mbp132-fedora-installer.lock
     if ! flock -n 9; then
       echo 'MacBook boot maintenance is in progress. Waiting briefly.'
@@ -691,9 +784,23 @@ case "$MODE" in
   1|test|install|prepare) base_check; check_boot_policy; check_offline offer; trial ;;
   2|keep) base_check; check_boot_policy; check_offline offer; keep ;;
   3|rollback) stock_boot; base_check; check_offline offer; rollback ;;
-  4|report|status|testing) report ;;
+  4|report|status)
+    load_hardware_profile
+    printf 'Profile: %s (%s), features: %s\n' "$MODEL" "$PROFILE" "${FEATURES[*]}"
+    report ;;
+  testing)
+    load_hardware_profile
+    if [[ $PROFILE == preview ]]; then preview_checks; else report; fi ;;
+  trial)
+    base_check; check_boot_policy; check_offline offer
+    [[ $PROFILE == preview ]] || fail 'MacBookPro13,2 uses the validated full profile. Run mbp132-support install.'
+    [[ ! -e $BASE_STATE ]] || fail 'A profile already exists. Return to stock Fedora and remove it before selecting a different feature set.'
+    configure_features "${@:2}"
+    trial ;;
   5|retry) base_check; check_boot_policy; check_offline offer; retry ;;
-  preflight) base_check; check_boot_policy; valid_release "$K" || fail 'Requires a normal Fedora 45 x86_64 kernel.'; check_offline inspect; echo "PASS: supported layout and running kernel $K." ;;
+  preflight) base_check; check_boot_policy; valid_release "$K" || fail 'Requires a normal Fedora 45 x86_64 kernel.'; check_offline inspect
+    echo "PASS: supported layout and running kernel $K."
+    if [[ $PROFILE == preview ]]; then preview_checks; fi ;;
   tidy-menu)
     base_check; check_boot_policy; check_offline inspect
     [[ -f $BASE_STATE/kept ]] || fail 'Keep a verified MacBook profile before tidying the menu.'
