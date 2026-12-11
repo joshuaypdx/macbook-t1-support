@@ -1,5 +1,7 @@
 # Fedora MacBook T1 Support RC4 hardware test
 
+This is the earlier RC4 test guide. Use the [RC5 guide](RC5-TEST.md) for this branch's installer and test steps.
+
 RC4 is a public pre-release for Fedora Workstation 45 x86_64 with the UEFI and GRUB/BLS checks in that release. For current installation guidance, see [RC5](RC5-TEST.md). The RC3.2 release remains the known-good upgrade baseline for **MacBookPro13,2**. Keep its RPM and a working stock Fedora boot entry available. Finish any pending Fedora update before starting.
 
 | Model | RC4 test profile |

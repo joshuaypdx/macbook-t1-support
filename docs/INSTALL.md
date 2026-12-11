@@ -1,3 +1,6 @@
-# Ubuntu installation and recovery
+# Installation and recovery
 
-Use the [Ubuntu installation and recovery guide](ubuntu.md) for the current Ubuntu package.
+- [Ubuntu 0.6.1 Beta](ubuntu.md)
+- [Fedora RC5](fedora.md)
+
+Follow the guide for your installed package version.

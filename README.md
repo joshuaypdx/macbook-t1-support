@@ -38,4 +38,4 @@ When reporting a problem, include your Mac model identifier, distribution, kerne
 
 [Report a problem or share a test result](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose) · [Ubuntu troubleshooting](docs/TROUBLESHOOTING.md) · [Separate eGPU project](docs/EGPU.md)
 
-[Ubuntu source](src/) · [Fedora source](fedora/) · [Contribute](CONTRIBUTING.md) · [Credits and licenses](NOTICE.md) · [Security](SECURITY.md)
+[Ubuntu source](src/) · [Fedora source](fedora/) · [Contribute](CONTRIBUTING.md) · [Credits and licenses](NOTICE.md) · [Security](SECURITY.md) · [Development roadmap](ROADMAP.md)
