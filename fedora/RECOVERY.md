@@ -17,3 +17,5 @@ The menu maintenance command archives BLS entries by renaming `.conf` to `.conf.
 ### Earlier releases
 
 Use the instructions attached to the installed version when recovering an older deployment. Keep the saved and retained boot entries. [RC3.2 recovery release](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.3.2)
+
+For the earlier RC3.2 boot-menu baseline and its rollback procedure, see the [boot menu guide](BOOT-MENU-GUIDE.md). For RC5 testing and recovery, see the [RC5 guide](RC5-TEST.md).

@@ -1,77 +1,90 @@
-name: "Something isn't working"
-description: "Report a bug in everyday language. Linux expertise not required."
-title: "[Bug] "
-labels: ["bug"]
+name: Something isn't working
+description: Report a bug in everyday language. Linux expertise not required.
+title: '[Bug] '
+labels:
+- bug
 body:
-  - type: markdown
-    attributes:
-      value: |
-        **We're glad you're here.** Tell us what happened in your own words.
-        **Privacy:** Don't share serial numbers, full unredacted logs, passwords, disk UUIDs or Wi-Fi MAC addresses.
-  - type: dropdown
-    id: model
-    attributes:
-      label: Which Mac do you have?
-      options:
-        - "MacBookPro13,2 (13-inch Late 2016 Touch Bar)"
-        - "MacBookPro13,3 (15-inch Late 2016 Touch Bar)"
-        - "MacBookPro14,2 (13-inch Mid 2017 Touch Bar)"
-        - "MacBookPro14,3 (15-inch Mid 2017 Touch Bar)"
-        - "Another MacBook Pro"
-        - "Not sure"
-    validations:
+- type: markdown
+  attributes:
+    value: '**We''re glad you''re here.** Tell us what happened in your own words.
+
+      **Privacy:** Don''t share serial numbers, full unredacted logs, passwords, disk UUIDs or Wi-Fi MAC
+      addresses.
+
+      '
+- type: dropdown
+  id: model
+  attributes:
+    label: Which Mac do you have?
+    options:
+    - MacBookPro13,2 (13-inch Late 2016 Touch Bar)
+    - MacBookPro13,3 (15-inch Late 2016 Touch Bar)
+    - MacBookPro14,2 (13-inch Mid 2017 Touch Bar)
+    - MacBookPro14,3 (15-inch Mid 2017 Touch Bar)
+    - Another MacBook Pro
+    - Not sure
+  validations:
+    required: true
+- type: input
+  id: distribution
+  attributes:
+    label: Linux distribution and version
+    description: 'Example: Fedora Workstation 45 or Ubuntu 26.04.1.'
+    placeholder: Fedora Workstation 45 / Ubuntu 26.04.1
+  validations:
+    required: true
+- type: input
+  id: package-version
+  attributes:
+    label: MacBook T1 Support package version
+    placeholder: 0.9.0 RC5 or 0.6.1 Beta
+  validations:
+    required: true
+- type: input
+  id: kernel
+  attributes:
+    label: Kernel (optional)
+    description: In Terminal, type uname -r and copy the result.
+    placeholder: 7.0.0-43-generic
+- type: dropdown
+  id: area
+  attributes:
+    label: What isn't working?
+    options:
+    - Install / compatibility check
+    - Built-in speakers / sound
+    - Touch Bar / function keys
+    - FaceTime camera
+    - Wi-Fi
+    - Keyboard / trackpad
+    - Boot / startup
+    - Something else
+  validations:
+    required: true
+- type: textarea
+  id: what-happened
+  attributes:
+    label: What happened?
+    description: What did you try, and what did you see? A screen photo is fine if it contains no personal
+      info.
+    placeholder: I installed the package, restarted, and ...
+  validations:
+    required: true
+- type: textarea
+  id: expected
+  attributes:
+    label: What did you expect?
+    placeholder: I expected the internal speakers to work.
+- type: textarea
+  id: errors
+  attributes:
+    label: Any error messages? (optional)
+    description: Copy only relevant lines. Please remove identifying information.
+- type: checkboxes
+  id: privacy
+  attributes:
+    label: Before posting
+    options:
+    - label: I have checked that my report does not include passwords, serial numbers, personal files
+        or unredacted device identifiers.
       required: true
-  - type: input
-    id: ubuntu
-    attributes:
-      label: Ubuntu version
-      description: "Example: Ubuntu 26.04.1. You can check Settings → About."
-      placeholder: "Ubuntu 26.04.1"
-    validations:
-      required: true
-  - type: input
-    id: kernel
-    attributes:
-      label: Kernel (optional)
-      description: "In Terminal, type uname -r and copy the result."
-      placeholder: "7.0.0-43-generic"
-  - type: dropdown
-    id: area
-    attributes:
-      label: What isn't working?
-      options:
-        - "Install / compatibility check"
-        - "Built-in speakers / sound"
-        - "Touch Bar / function keys"
-        - "FaceTime camera"
-        - "Wi-Fi"
-        - "Keyboard / trackpad"
-        - "Boot / startup"
-        - "Something else"
-    validations:
-      required: true
-  - type: textarea
-    id: what-happened
-    attributes:
-      label: What happened?
-      description: "What did you try, and what did you see? A screen photo is fine if it contains no personal info."
-      placeholder: "I installed the package, restarted, and ..."
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: What did you expect?
-      placeholder: "I expected the internal speakers to work."
-  - type: textarea
-    id: errors
-    attributes:
-      label: Any error messages? (optional)
-      description: "Copy only relevant lines. Please remove identifying information."
-  - type: checkboxes
-    id: privacy
-    attributes:
-      label: Before posting
-      options:
-        - label: "I have checked that my report does not include passwords, serial numbers, personal files or unredacted device identifiers."
-          required: true
