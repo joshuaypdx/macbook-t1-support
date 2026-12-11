@@ -1,5 +1,9 @@
 # Release qualification
 
+## RC3.1 startup maintenance
+
+The owner reported a successful RPM upgrade and menu maintenance during the paired T1 RC3.1 and eGPU Alpha 6.2 trial. Those checks did not cover a fresh installation or a new kernel migration.
+
 ## RC3 physical upgrade acceptance · December 6, 2026
 
 **Passed.** The owner upgraded a permanent RC2 installation to RC3 on a MacBookPro13,2 running Fedora Workstation 45. The unified installer recognized the existing permanent installation. Hardware checks passed. A normal reboot retained kernel `7.3.8-300.fc45.x86_64`, with automatic maintenance and recovery retention configured.

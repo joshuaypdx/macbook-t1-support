@@ -1,3 +1,7 @@
+# 0.9.0 RC3.1 · Fedora 45
+
+- Add `mbp132-support tidy-menu` to shorten verified T1 titles and archive eligible obsolete T1 entries while retaining verified boot options.
+
 # 0.9.0 RC3 · Fedora 45
 
 - Guide setup, trial approval, another test boot, diagnostics and rollback through `mbp132-support`.
