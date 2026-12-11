@@ -2,7 +2,7 @@
 
 RC5 runs the guided trial on standard Fedora installations with a verifiable boot configuration and recovery path. The MacBookPro13,2 full profile passed the RC4-to-RC5 upgrade. MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3 remain experimental.
 
-[Download the RC5 binary RPM](https://github.com/joshuaypdx/macbook-t1-support/releases/download/v0.9.0-rc.5/mbp132-support-0.9.0-0.5.rc5.fc45.noarch.rpm) · [Release assets and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.5) · [Install and test](RC5-TEST.md) · [Recovery](RECOVERY.md)
+[Download the RC5 binary RPM](https://github.com/joshuaypdx/macbook-t1-support/releases/download/v0.9.0-rc.5/mbp132-support-0.9.0-0.5.rc5.fc45.noarch.rpm) · [Release assets and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.5) · [Fedora user guide](../docs/fedora.md) · [Install and test](RC5-TEST.md) · [Recovery](RECOVERY.md)
 
 Install the binary RPM, run `mbp132-support` and follow the prompts. Eligible fixes are prepared together for one restart. If a hardware check fails before staging, other eligible fixes can still be tried. The installer uses a separate boot image and keeps stock Fedora available.
 

@@ -9,6 +9,12 @@ Use this guide to maintain the published Ubuntu and Fedora pre-releases. The [or
 3. For a documentation correction, reuse the tested downloads and their SHA-256 hashes. For a release candidate or beta, publish it as a GitHub pre-release with the matching source, installation guide and recovery instructions.
 4. Update the homepage downloads, release references and compatibility table together. Open the public pre-release and verify that each link leads to its intended package or current documentation.
 
+## Documentation and branch lifecycle
+
+- Use the homepage to introduce both distributions. Keep Ubuntu user instructions in [the Ubuntu guide](ubuntu.md) and Fedora user instructions in [the Fedora guide](fedora.md).
+- Point each release's notes to its distribution's guide, accepted source directory and checksums. The tagged source and attached documents preserve the release snapshot. Clarify stale notes on the release page and keep the tested assets.
+- Give active development branches a short README for the implementation under test and link its current test and recovery instructions. Retire merged branches that have no open work. Use the release tag or saved commit for historical source links.
+
 ## Ubuntu package and workflow
 
 - `packages/mbp132-support_0.5.0_all.deb`: the **exact** 12,120-byte beta package tested on the MacBook.

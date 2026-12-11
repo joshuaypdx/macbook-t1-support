@@ -8,4 +8,4 @@ Test Touch Bar, Wi-Fi and audio on the four 2016–2017 T1 MacBook Pro models ru
 
 The three preview models are hardware-unverified with this package. Compare camera preview before and after Touch Bar setup. For audio, use low desktop volume and report speakers, headphones and mic separately. For Wi-Fi, report joining, transferring data and reconnecting after reboot on each available band.
 
-Existing installations can upgrade the utility directly. [Published DEB and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.6.1-beta.1) · [Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/main/docs/INSTALL.md) · [Send a test report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose)
+Existing installations can upgrade the utility directly. [Published DEB and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.6.1-beta.1) · [Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/main/docs/ubuntu.md) · [Send a test report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose)

@@ -17,7 +17,7 @@ All profiles require Ubuntu 26.04 amd64, a `7.0.0-*-generic` kernel, a normally 
 
 Model and driver references are available from [Apple](https://support.apple.com/en-us/108052), [libirecovery](https://github.com/libimobiledevice/libirecovery/commit/42f2c26463da466f42d207b9c0094df0d351d47a) and the [pinned Touch Bar source](https://github.com/AJ-dev-i60/t1-touchbar/tree/20d65c7b0fe6d05ea9734f869b27384a62de5109).
 
-See the [Ubuntu installation and recovery guide](INSTALL.md).
+See the [Ubuntu installation and recovery guide](ubuntu.md).
 
 ## Fedora Workstation 45 · 0.9.0 RC5
 

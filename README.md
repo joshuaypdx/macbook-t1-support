@@ -8,7 +8,7 @@ Restore Touch Bar, internal audio and Broadcom Wi-Fi features on supported 2016�
 
 Install the DEB, run `sudo mbp132-support preflight`, then follow the installation guide for your model. The full profile was physically tested on MacBookPro13,2 with Ubuntu 26.04.1 and T1 Support 0.5.0. The 0.6.1 Beta has offline verification and still awaits physical testing.
 
-[Install or roll back](docs/INSTALL.md) · [Compatibility](docs/COMPATIBILITY.md#ubuntu-2604-lts--061-beta) · [Known issues](docs/KNOWN_ISSUES.md) · [Kernel updates](docs/UPDATES.md)
+[Ubuntu installation and recovery](docs/ubuntu.md) · [Ubuntu compatibility](docs/COMPATIBILITY.md#ubuntu-2604-lts--061-beta)
 
 ## Fedora Workstation 45 · 0.9.0 RC5
 
@@ -16,7 +16,7 @@ Install the DEB, run `sudo mbp132-support preflight`, then follow the installati
 
 Install the RPM and run `mbp132-support`. Restart once to try eligible features, then choose **Keep this setup** or **Restore original setup**. The RC4-to-RC5 upgrade and connected eGPU startup passed on MacBookPro13,2.
 
-[Installation and testing](fedora/RC5-TEST.md) · [Compatibility](docs/COMPATIBILITY.md#fedora-workstation-45--090-rc5) · [Acceptance record](fedora/ACCEPTANCE.md) · [Recovery](fedora/RECOVERY.md) · [RC3.2 recovery release](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.3.2)
+[Fedora installation and recovery](docs/fedora.md) · [Fedora compatibility](docs/COMPATIBILITY.md#fedora-workstation-45--090-rc5)
 
 > [!WARNING]
 > **Fedora T1 + eGPU suspend advisory.** Kernel panics were reported after suspected suspend on a combined setup. The cause remains unconfirmed. Pending investigation, disable **Automatic Suspend** in **Settings → Power** for both battery and plugged-in use. [GNOME power settings help](https://help.gnome.org/gnome-help/power-autosuspend.html)
