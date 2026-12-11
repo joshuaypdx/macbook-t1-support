@@ -16,3 +16,4 @@ Install from a working Fedora session and run `mbp132-support`. Restart once to 
 
 [Fedora implementation](fedora/) · [Exact source shipped with RC5](https://github.com/joshuaypdx/macbook-t1-support/tree/v0.9.0-rc.5/fedora) · [License](fedora/LICENSE) · [Project homepage](https://github.com/joshuaypdx/macbook-t1-support)
 
+[Report a problem or a test result](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Development roadmap](ROADMAP.md)

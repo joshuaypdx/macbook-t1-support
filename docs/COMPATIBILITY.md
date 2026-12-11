@@ -1,18 +1,9 @@
-# Hardware compatibility
+# Fedora hardware compatibility for RC5
 
-| Model identifier | Apple model | 0.6.1 install profile | Project hardware evidence |
-| --- | --- | --- | --- |
-| MacBookPro13,2 | 13-inch Late 2016, four Thunderbolt 3 ports | Full | v0.5.0 tested on Ubuntu 26.04.1, `7.0.0-43-generic`, from a Samsung T9 |
-| MacBookPro13,3 | 15-inch Late 2016 | Touch Bar, optional audio, stock Wi-Fi | Unverified |
-| MacBookPro14,2 | 13-inch Mid 2017, four Thunderbolt 3 ports | Touch Bar, optional audio and board-checked Wi-Fi calibration | Unverified |
-| MacBookPro14,3 | 15-inch Mid 2017 | Touch Bar, optional audio, stock Wi-Fi | Unverified with this package. The pinned upstream driver reports its own test on Ubuntu 26.04 with `7.0.0-27-generic`. |
-| MacBookPro13,1 and MacBookPro14,1 | 13-inch, two Thunderbolt 3 ports | Ineligible | No T1 Touch Bar |
-| All other model IDs | Includes T2 Macs and Apple silicon | Ineligible | Outside the allowlist |
+MacBookPro13,2 has the full profile. MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3 have experimental per-feature profiles. Start with Touch Bar on experimental models. Optional audio requires a matching codec and Apple subsystem. Only the matching MacBookPro14,2 board can try Wi-Fi calibration after stock Wi-Fi fails. Use stock Wi-Fi on the 15-inch models.
 
-The MacBookPro13,2 baseline recorded working Touch Bar, internal speakers, microphone, FaceTime HD camera, keyboard, trackpad and Wi-Fi. The same full integration remains model-restricted in 0.6.1. It uses the exact matching Ubuntu kernel source for audio and requires the original Broadcom hardware checks.
+RC5 requires Fedora Workstation 45 x86_64 booted in UEFI mode with verifiable Fedora GRUB/BLS files and a working stock recovery entry. See the [RC5 guide](../fedora/RC5-TEST.md) for the boot filesystem requirements. This build has no enrolled module signing key for Secure Boot enforcement.
 
-All profiles require Ubuntu 26.04 amd64, a `7.0.0-*-generic` kernel, a normally enumerated T1 iBridge (`05ac:8600`), and a compatible Secure Boot state. The Touch Bar preview also requires EFI boot and matching headers. It installs the shared iBridge/Touch Bar driver and its configuration. Because the camera uses the same bridge, test it after reboot. Run `mbp132-support testing` for independent audio trials on matching CS8409 subsystems and the MacBookPro14,2 calibration trial. Test stock Wi-Fi on all three preview models.
+The RC4-to-RC5 upgrade and connected eGPU startup passed on MacBookPro13,2. Fresh hardware installation, recovery boot, subsequent kernel migration and the three experimental model profiles were outside that run.
 
-Sources: [Apple model identifiers](https://support.apple.com/en-us/108052), [T1 USB identity and models](https://cgit.libimobiledevice.org/libirecovery.git/commit/README.md?id=42f2c26463da466f42d207b9c0094df0d351d47a), [pinned Touch Bar upstream](https://github.com/AJ-dev-i60/t1-touchbar/tree/20d65c7b0fe6d05ea9734f869b27384a62de5109).
-
-See the [installation and recovery guide](INSTALL.md).
+[Installation](INSTALL.md) · [Physical test details](../fedora/ACCEPTANCE.md)

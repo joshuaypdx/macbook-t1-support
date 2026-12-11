@@ -1,28 +1,31 @@
-name: "Support another Mac model"
-description: "Help us decide which other T1 MacBook to test next."
-title: "[Model request] "
-labels: ["enhancement"]
+name: Support another Mac model
+description: Help us decide which other T1 MacBook to test next.
+title: '[Model request] '
+labels:
+- enhancement
 body:
-  - type: markdown
-    attributes:
-      value: "Use this form to request coverage outside the 0.6.1 compatibility table. For tests on an eligible model, use the success or bug report form."
-  - type: input
-    id: model
-    attributes:
-      label: Exact Mac model identifier
-      description: "Try the Terminal command: cat /sys/class/dmi/id/product_name"
-      placeholder: "MacBookPro14,2"
-    validations:
-      required: true
-  - type: input
-    id: ubuntu
-    attributes:
-      label: Ubuntu version and kernel (if known)
-      placeholder: "Ubuntu 26.04.1; 7.0.0-43-generic"
-  - type: textarea
-    id: current-state
-    attributes:
-      label: What works and what doesn't today?
-      placeholder: "Keyboard works, but sound is missing ..."
-    validations:
-      required: true
+- type: markdown
+  attributes:
+    value: Use this form for models outside the current compatibility table. For eligible models, use
+      a bug or test report.
+- type: input
+  id: model
+  attributes:
+    label: Exact Mac model identifier
+    description: 'Try the Terminal command: cat /sys/class/dmi/id/product_name'
+    placeholder: MacBookPro14,2
+  validations:
+    required: true
+- type: input
+  id: distribution
+  attributes:
+    label: Linux distribution, version and kernel (if known)
+    placeholder: Fedora Workstation 45 / Ubuntu 26.04.1
+    description: 'Example: Fedora Workstation 45 or Ubuntu 26.04.1.'
+- type: textarea
+  id: current-state
+  attributes:
+    label: What works and what doesn't today?
+    placeholder: Keyboard works, but sound is missing ...
+  validations:
+    required: true
