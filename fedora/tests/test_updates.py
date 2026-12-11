@@ -42,6 +42,7 @@ class UpdateTests(unittest.TestCase):
 base_check(){ if [[ ${PREVIEW:-no} == yes ]]; then load_hardware_profile; fi; }
 check_feature_hardware(){ :; }
 check_boot_policy(){ :; }
+kernel_devel_ready(){ [[ -s "$FIXTURE/usr/src/kernels/$K/Module.symvers" ]]; }
 getenvval(){ cat "$FIXTURE/$1" 2>/dev/null || true; }
 running_health(){ [[ ${HEALTH:-ok} == ok ]] || fail 'injected health failure'; }
 build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo image > "$IMG"; printf "%s\\n" "${FEATURES[*]}" > "$STATE/built-features"; }
@@ -50,7 +51,14 @@ build_image(){ [[ ${BUILD:-ok} == ok ]] || fail 'injected compile failure'; echo
         self.worker.write_text(sandbox((SRC/'updates').read_text()))
         for name, body in {
             'uname': 'echo "$RUNNING"',
-            'rpm': 'echo "$LATEST"',
+            'rpm': """case "$1:$2" in
+                --eval:*) if [ "${2#*7.3.8}" != "$2" ] && [ "${2#*7.3.7}" != "$2" ]; then
+                    case "$2" in *7.3.8*7.3.7*) echo true;; *) echo false;; esac
+                else echo false; fi ;;
+                -q:kernel-core) echo "$LATEST";;
+                -q:kernel-core-*) test "$2" = "kernel-core-$LATEST";;
+                *) exit 1;;
+            esac""",
             'id': 'echo builder',
             'grub2-set-default': 'echo "$1" > "$FIXTURE/saved_entry"',
             'grub2-reboot': 'echo "$1" > "$FIXTURE/next_entry"',

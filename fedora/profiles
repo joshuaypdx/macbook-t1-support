@@ -18,10 +18,8 @@ configure_features(){
       *) fail "Unknown feature: $name." ;;
     esac
   done
-  if [[ $PROFILE == full ]]; then
-    (( touch && audio && wifi && backlight )) || fail 'MacBookPro13,2 uses the validated full profile.'
-  elif (( wifi )); then
-    [[ $MODEL == MacBookPro14,2 ]] || fail 'Use stock Wi-Fi on this model.'
+  if (( wifi )); then
+    [[ $MODEL == MacBookPro13,2 || $MODEL == MacBookPro14,2 ]] || fail 'Use stock Wi-Fi on this model.'
   fi
   USE_TOUCH=$touch USE_AUDIO=$audio USE_WIFI=$wifi USE_BACKLIGHT=$backlight
   FEATURES=("$@")
@@ -61,12 +59,6 @@ profile_sources(){
 
 profile_wifi_pci(){
   local dev found=
-  if [[ $PROFILE == full ]]; then
-    dev=/sys/bus/pci/devices/0000:02:00.0
-    t1_wifi_board_matches "$MODEL" "$dev" || return 1
-    printf '%s\n' "$dev"
-    return
-  fi
   for dev in /sys/bus/pci/devices/*; do
     t1_wifi_board_matches "$MODEL" "$dev" || continue
     [[ -z $found ]] || return 1
@@ -76,20 +68,74 @@ profile_wifi_pci(){
   printf '%s\n' "$found"
 }
 
+profile_wifi_interface(){
+  local dev path found=
+  dev=$(profile_wifi_pci) || return 1
+  for path in "$dev"/net/*; do
+    [[ -r $path/address ]] || continue
+    [[ -z $found ]] || return 1
+    found=${path##*/}
+  done
+  [[ -n $found ]] && printf '%s\n' "$found"
+}
+
+feature_reason(){
+  local brightness=/sys/class/leds/spi::kbd_backlight
+  case "$1" in
+    touchbar) lsusb -d 05ac:8600 >/dev/null || echo 'The Touch Bar controller is unavailable.' ;;
+    audio)
+      if ! t1_audio_matches "$MODEL" /proc/asound/card*/codec#*; then
+        echo "Expected Apple CS8409 audio subsystem $(t1_audio_subsystem "$MODEL") was not detected."
+      elif [[ -n ${K:-} ]]; then
+        case "$(modinfo -k "$K" -n snd_hda_codec_cs8409 2>/dev/null)" in
+          /lib/modules/"$K"/kernel/*|/usr/lib/modules/"$K"/kernel/*) ;;
+          *) echo 'The Fedora stock CS8409 driver is unavailable.' ;;
+        esac
+      fi ;;
+    wifi)
+      if ! profile_wifi_pci >/dev/null; then
+        echo 'No unique matching Apple Wi-Fi board. Fedora stock Wi-Fi remains available.'
+      elif [[ -n ${K:-} ]] && ! modinfo -k "$K" -n brcmfmac_wcc >/dev/null 2>&1; then
+        echo 'The stock Broadcom driver is unavailable for this kernel.'
+      elif ! profile_wifi_interface >/dev/null && {
+        [[ $PROFILE != full ]] ||
+        { [[ ! -f /var/lib/mbp132-fedora-alpha4/ready || ! -s /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt ]] &&
+          [[ ! -f /var/lib/mbp132-fedora-alpha5/ready || ! -s /usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.txt ]]; };
+      }; then
+        echo 'Fedora did not expose a unique interface for the matching Wi-Fi board.'
+      fi ;;
+    backlight) [[ -r $brightness/max_brightness && -w $brightness/brightness ]] ||
+      echo 'The stock SPI keyboard backlight control is unavailable.' ;;
+  esac
+}
+
+select_available_features(){
+  local feature reason module_reason=
+  local -a eligible=()
+  if ((USE_TOUCH || USE_AUDIO)); then
+    if ! module_policy_available; then
+      module_reason='This boot cannot load the unsigned MacBook driver.'
+    elif ! kernel_devel_ready &&
+      ! LC_ALL=C dnf5 -q repoquery --available "kernel-devel-$K" | grep -F "$K" >/dev/null; then
+      module_reason='Matching Fedora build files are unavailable for this kernel.'
+    fi
+  fi
+  for feature in "${FEATURES[@]}"; do
+    reason=$(feature_reason "$feature")
+    if [[ -z $reason && ( $feature == touchbar || $feature == audio ) ]]; then reason=$module_reason; fi
+    if [[ -n $reason ]]; then printf 'Skipping %s. %s\n' "$feature" "$reason"
+    else eligible+=("$feature"); fi
+  done
+  (( ${#eligible[@]} )) || fail 'None of the chosen hardware fixes can be tried on this boot.'
+  configure_features "${eligible[@]}"
+}
+
 check_feature_hardware(){
-  lsusb -d 05ac:8600 >/dev/null || fail 'T1 not enumerated. Fully shut down, then try again.'
-  if ((USE_AUDIO)); then
-    t1_audio_matches "$MODEL" /proc/asound/card*/codec#* ||
-      fail "Expected Apple CS8409 audio subsystem $(t1_audio_subsystem "$MODEL") was not detected."
-  fi
-  if ((USE_WIFI)); then
-    profile_wifi_pci >/dev/null || fail 'Expected a unique BCM43602 Wi-Fi board (Apple 106b:0157).'
-  fi
-  if [[ $PROFILE == preview ]] && ((USE_BACKLIGHT)); then
-    local brightness=/sys/class/leds/spi::kbd_backlight
-    [[ -r $brightness/max_brightness && -w $brightness/brightness ]] ||
-      fail 'The stock SPI keyboard backlight control is unavailable.'
-  fi
+  local feature reason
+  for feature in "${FEATURES[@]}"; do
+    reason=$(feature_reason "$feature")
+    [[ -z $reason ]] || fail "$reason"
+  done
 }
 
 preview_checks(){

@@ -1,34 +1,10 @@
-# MacBook T1 Support for Fedora 45 · 0.9.0 RC4
+# MacBook T1 Support for Fedora 45 · 0.9.0 RC5
 
-RC4 preserves the MacBookPro13,2 full profile and adds experimental per-feature trials on MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3. Physical acceptance of the new profiles is pending. See [RC4 compatibility, installation and acceptance](RC4-TEST.md).
+RC5 runs the guided trial on standard Fedora installations on internal or external drives. Fedora’s existing boot files and recovery path must be verifiable. The MacBookPro13,2 full profile remains the baseline, and MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3 remain experimental. See the [RC5 installation and acceptance guide](RC5-TEST.md).
 
-The Fedora build uses the documented external USB drive with Btrfs, GRUB/BLS and its own EFI partition. Start fresh setup in stock Fedora. The RPM and trial modules are unsigned.
+Install the binary RPM, run `mbp132-support` and follow the prompts. Eligible fixes are prepared together for one restart. If a hardware check fails before staging, other eligible fixes can still be tried. The installer uses a separate boot image and keeps stock Fedora available.
 
-Match the audio codec and board subsystem before enabling experimental audio. Use stock Wi-Fi on the 15-inch models. Only MacBookPro14,2 can try preview Wi-Fi calibration after confirming stock Wi-Fi fails and matching the specified Broadcom and Apple IDs. Model and subsystem checks are collected in `hardware-policy` using the same identifiers as Ubuntu 0.6.1. Fedora's boot and update code uses one feature list across the initial trial, verification and automatic rebuilds.
-
-## Install and try the hardware fixes
-
-1. In GNOME Software, finish installing Fedora updates. **Restart into the updated Fedora kernel** before starting the first trial. Make sure you have an internet connection for build dependencies and driver sources.
-2. Install the RC4 binary RPM with your package manager. If you install it from Terminal in the download folder, use `sudo dnf install ./mbp132-support-0.9.0-0.4.rc4.fc45.noarch.rpm`. Installing the RPM gives you the utility. It applies hardware support when you run it and approve a trial.
-3. Open Terminal and run the same command whenever you need setup, testing, or recovery:
-
-   ```sh
-   mbp132-support
-   ```
-
-The installer checks your system and explains the fixes before asking permission. It builds a separate boot image for the running Fedora kernel using the exact matching kernel-devel package. Fedora's stock entry remains the default while the trial gets one boot. Restart when prompted, or let the trial start at your next restart.
-
-On the full profile, check the Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone. On experimental profiles, use the selected feature tests in the RC4 guide. Use GNOME Sound for audio. Start muted and raise software volume slightly. Raw ALSA hw/plughw outputs bypass volume control.
-
-Run **`mbp132-support`** again. After checking the loaded drivers, it asks how the hardware worked:
-
-| Choice | Result |
-| --- | --- |
-| **Yes** | Keep the verified hardware profile and enable automatic kernel maintenance. |
-| **No** | Schedule one boot into original Fedora. Restart and run the command again to finish cleanup. |
-| **More testing** | Schedule one more temporary boot. Stock Fedora stays the default until you confirm a working trial. |
-
-If Fedora returns to stock after an interrupted or failed trial, run the same command to retry, save diagnostics, or remove the trial. Once support is permanent, the command shows health and offers hardware testing, diagnostics or removal. Upgrading an installed RPM preserves the confirmed profile and automatic kernel maintenance.
+After testing, run the command again and choose **Keep this setup** or **Restore original setup**. The same command shows health and recovery choices after upgrades. An existing confirmed RC4 profile and its automatic maintenance settings carry forward. The RPM and trial modules are unsigned.
 
 ## Offline updates and kernel maintenance
 
@@ -40,7 +16,7 @@ When GNOME Software's **Restart & Update** installs a new kernel, the first desk
 
 ## Maintainer commands
 
-The guided command covers everyday use. Advanced options remain available for troubleshooting. Run `mbp132-support --help` for the list. Build the RPM and SRPM on Fedora 45 with `rpmbuild -ta mbp132-support-0.9.0-rc4.tar.gz`. The binary RPM is unsigned.
+The guided command covers everyday use. Advanced options remain available for troubleshooting. Run `mbp132-support --help` for the list. Build the RPM and SRPM on Fedora 45 with `rpmbuild -ta mbp132-support-0.9.0-rc5.tar.gz`. The binary RPM is unsigned.
 
 ## RC3.1 startup menu
 

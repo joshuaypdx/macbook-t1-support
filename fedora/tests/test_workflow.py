@@ -79,13 +79,15 @@ guided_workflow
 
     def test_fresh_launch_runs_preflight_and_stages_current_kernel(self):
         calls, output = self.invoke('y\n')
-        self.assertEqual(calls, ['preflight', 'secure-boot-check', 'offline:offer', 'prepare:'+KERNEL])
-        self.assertIn('complete Fedora updates and restart', output)
+        self.assertEqual(calls, ['preflight', 'offline:offer', 'prepare:'+KERNEL])
+        self.assertNotIn('complete Fedora updates and restart', output)
 
     def test_verified_trial_can_be_kept_directly(self):
         self.initialize(active=True)
         calls, output = self.invoke('1\n')
         self.assertIn('passed verification', output)
+        self.assertIn('Keep this setup', output)
+        self.assertIn('Restore original setup', output)
         self.assertEqual(calls, ['verify', 'preflight', 'secure-boot-check', 'offline:offer', 'keep:confirmed'])
 
     def test_failed_verification_prevents_approval(self):

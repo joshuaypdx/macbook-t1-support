@@ -44,13 +44,14 @@ if [[ $event == add ]]; then
 elif [[ $event == scan || $event == retry ]]; then
   # Consider only the latest installed normal kernel. Debug, rescue, foreign
   # machines and older installs are never candidates.
-  k=$(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort -V | tail -1)
+  k=$(latest_kernel) || exit 0
 else
   fail 'Unknown update operation.'
 fi
 valid_release "$k" || exit 0
 baseline=$(anchor_kernel "$BASE_STATE") || fail 'Initial recovery kernel is not recorded.'
-[[ $k != "$baseline" && $(printf '%s\n' "$baseline" "$k" | sort -V | tail -1) == "$k" ]] || exit 0
+newer_kernel "$k" "$baseline" || exit 0
+rpm -q "kernel-core-$k" >/dev/null || exit 0
 K=$k; TARGET=$K; STATE=$BASE_STATE/updates/$K; ORIGINAL=$mid-$K
 ID=$ORIGINAL-$TAG; ENTRY=/boot/loader/entries/$ID.conf; IMG=/boot/initramfs-$K-$TAG.img
 source=/boot/loader/entries/$ORIGINAL.conf
@@ -68,7 +69,7 @@ fi
 [[ ! -f $STATE/kept ]] || exit 0
 if [[ -f $BASE_STATE/current ]]; then
   current=$(cat "$BASE_STATE/current")
-  if valid_release "$current" && [[ $current != "$K" && $(printf '%s\n' "$K" "$current" | sort -V | tail -1) == "$current" ]]; then exit 0; fi
+  if newer_kernel "$current" "$K"; then exit 0; fi
 fi
 if [[ $event == retry ]]; then
   [[ $running != "$K" || ! -f $STATE/attempted ]] || fail 'Boot the known-good entry before retry.'
@@ -81,8 +82,9 @@ anchor=$(cat "$BASE_STATE/original-id")
 [[ $anchor =~ ^[a-zA-Z0-9._-]+$ && -f /boot/loader/entries/$anchor.conf ]] || fail 'Recorded stock entry missing.'
 args=$(rootargs "$source")
 [[ $args == *root=* && $args == "$(rootargs "/boot/loader/entries/$anchor.conf")" ]] || fail 'Updated stock entry does not match the validated root.'
-[[ -s /usr/src/kernels/$K/Module.symvers && -s /usr/src/kernels/$K/Makefile ]] || fail "Awaiting matching kernel-devel for $K; fallback retained."
-rpm -q "kernel-devel-$K" >/dev/null || fail 'Exact kernel-devel RPM missing.'
+if (( USE_TOUCH || USE_AUDIO )); then
+  kernel_devel_ready || fail "Awaiting matching kernel-devel for $K; fallback retained."
+fi
 if [[ ! -f $STATE/ready ]]; then
   if [[ ! -d $STATE ]]; then
     [[ ! -e $ENTRY && ! -L $ENTRY && ! -e $IMG && ! -L $IMG ]] || fail 'Unowned update boot files exist.'
@@ -102,7 +104,6 @@ if [[ ! -f $STATE/ready ]]; then
   uid=$(cat "$BASE_STATE/build-uid")
   [[ $uid =~ ^[1-9][0-9]*$ ]] || fail 'Invalid build account.'
   SUDO_USER=$(id -nu "$uid")
-  if [[ $PROFILE == preview ]]; then check_feature_hardware; fi
   if ((USE_WIFI)); then
     previous_nv=$FW/brcm/brcmfmac43602-pcie.txt
     previous_model="$FW/brcm/brcmfmac43602-pcie.Apple Inc.-$MODEL.txt"

@@ -3,7 +3,7 @@
 set -euo pipefail
 backend=/usr/libexec/mbp132-support/hardware
 state=/var/lib/mbp132-fedora-alpha6
-version=0.9.0-rc.4
+version=0.9.0-rc.5
 active() { grep -Eq '(^|[[:space:]])mbp132_trial=alpha6([[:space:]]|$)' /proc/cmdline; }
 case ${1:-menu} in
   install|trial|keep|rollback|uninstall|remove|status|report|testing|update-check|update-retry)

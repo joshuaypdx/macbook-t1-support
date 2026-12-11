@@ -1,5 +1,11 @@
 # Release qualification
 
+## RC5 automated verification
+
+The automated suite covers feature discovery, locked boot selection, preservation of existing profiles, offline-update handling, and trial promotion and recovery. The internal-SSD boot test used QEMU/OVMF, Fedora GRUB/BLS and a Fedora kernel on disposable GPT/NVMe virtual disks. Btrfs and ext4 roots passed with a separate ext4 boot partition and Fedora EFI files on FAT. The trial used the staged entry once, cleared the one-time selection and preserved the stock default. An unaccepted trial returned to stock on the next boot.
+
+The VM exercised the boot path without Apple hardware or its patched drivers. Physical RC5 fresh installation, upgrade, recovery, subsequent kernel migration, and independent eGPU coexistence are pending. See [RC5 physical acceptance](RC5-TEST.md).
+
 ## RC4 physical acceptance · December 9, 2026
 
 **Passed on MacBookPro13,2.** The owner upgraded an existing permanent Fedora Workstation 45 installation to RC4. The permanent hardware profile, retained recovery kernel and automatic maintenance configuration were preserved. Running hardware checks passed after connecting Wi-Fi. After a normal restart with the enclosure connected, the separately installed eGPU test build initialized both graphics drivers successfully, and both automatic maintenance timers reported active.

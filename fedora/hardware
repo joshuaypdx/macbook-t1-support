@@ -1,8 +1,8 @@
 #!/usr/bin/bash
-# MacBook T1 Support for Fedora 0.9.0-rc.3.2
+# MacBook T1 Support for Fedora
 set -Eeuo pipefail
 umask 022
-VERSION=0.9.0-rc.4
+VERSION=0.9.0-rc.5
 TARGET=
 STATE=/var/lib/mbp132-fedora-alpha6
 UNIT=mbp132-alpha6-keyboard.service
@@ -25,31 +25,79 @@ base_check(){
   [[ $(. /etc/os-release; echo "$ID:$VERSION_ID") == fedora:45 ]] || fail 'Requires Fedora 45.'
   [[ $(uname -m) == x86_64 ]] || fail 'Requires x86_64.'
   [[ -d /sys/firmware/efi ]] || fail 'Requires UEFI boot.'
-  [[ $(findmnt -n -o FSTYPE -T /) == btrfs ]] || fail 'Requires the validated Btrfs root layout.'
-  local rootdev bootdev rp bp ep path
-  rootdev=$(findmnt -n -o SOURCE -T / | cut -d '[' -f1); bootdev=$(findmnt -n -o SOURCE -T /boot | cut -d '[' -f1)
-  [[ -b $rootdev && -b $bootdev ]] || fail 'Cannot identify root and /boot block devices.'
-  rp=$(lsblk -ndo PKNAME "$rootdev"); bp=$(lsblk -ndo PKNAME "$bootdev")
-  [[ -n $rp && $rp == "$bp" ]] || fail 'Root and /boot must be on the same drive.'
-  [[ $(lsblk -ndo TRAN "/dev/$rp") == usb ]] || fail 'This release is restricted to the external USB Fedora installation.'
-  [[ -d /boot/loader/entries && -f /boot/grub2/grubenv ]] || fail 'Expected Fedora GRUB/BLS layout not found.'
-  [[ $(findmnt -n -o TARGET -T /boot/efi) == /boot/efi ]] || fail 'EFI partition is not mounted.'
-  for path in /boot/efi /boot/loader/entries /boot/grub2/grubenv; do
-    ep=$(findmnt -n -o SOURCE -T "$(readlink -f "$path")" | cut -d '[' -f1)
-    [[ -b $ep && $(lsblk -ndo PKNAME "$ep") == "$rp" ]] || fail "Boot configuration is not on the Fedora USB: $path"
+  local tool
+  for tool in grub2-editenv grub2-reboot grub2-set-default grub2-probe; do
+    command -v "$tool" >/dev/null || fail "Fedora boot tool missing: $tool."
   done
-  command -v grub2-editenv >/dev/null && command -v grub2-reboot >/dev/null && command -v grub2-set-default >/dev/null || fail 'Fedora GRUB tools missing.'
-  [[ -f /boot/grub2/grub.cfg ]] && grep -q 'blscfg' /boot/grub2/grub.cfg || fail 'GRUB BLS configuration not found.'
-  grep -q 'next_entry' /boot/grub2/grub.cfg && grep -q 'saved_entry' /boot/grub2/grub.cfg || fail 'GRUB one-time and saved boot logic not found.'
+  check_boot_layout /boot
 }
-check_boot_policy(){
+check_boot_layout(){
+  local boot=$1 grub=$1/grub2 cfg=$1/grub2/grub.cfg entries=$1/loader/entries
+  local device path uuid abstraction fs esp stub prefix env options copies
+  [[ -d $entries && -s $cfg && -s $grub/grubenv ]] || fail 'Fedora boot files were not found.'
+  device=$(stat -Lc %d -- "$boot") || fail 'Cannot identify the Fedora boot filesystem.'
+  for path in "$grub" "$cfg" "$grub/grubenv" "$boot/loader" "$entries"; do
+    [[ ! -L $path && $(stat -Lc %d -- "$path") == "$device" ]] ||
+      fail 'The Fedora boot files do not have a common, locally owned location.'
+  done
+  options=$(findmnt -nro OPTIONS -T "$boot") || fail 'Cannot identify the Fedora boot mount.'
+  [[ ,$options, == *,rw,* ]] ||
+    fail 'The Fedora boot filesystem is not mounted read-write.'
+  uuid=$(grub2-probe --target=fs_uuid "$grub") || fail 'GRUB cannot identify the Fedora boot filesystem.'
+  [[ $uuid =~ ^[[:xdigit:]-]+$ ]] || fail 'Unexpected Fedora boot filesystem identity.'
+  abstraction=$(grub2-probe --target=abstraction "$grub") || fail 'Cannot verify GRUB boot storage.'
+  fs=$(grub2-probe --target=fs "$grub") || fail 'Cannot verify GRUB boot filesystem.'
+  # Check the environment GRUB must clear before booting a trial. The root
+  # filesystem, ESP and /boot can be on different disks. This check is about
+  # GRUB write-back, not the filesystem containing the installed OS.
+  [[ -z $abstraction && $fs == ext2 ]] ||
+    fail 'One-time recovery is only verified on Fedora’s standard plain ext-family /boot.'
+  copies=$(blkid -c /dev/null -t "UUID=$uuid" -o device | awk 'END{print NR}') ||
+    fail 'Cannot locate the Fedora boot filesystem by its UUID.'
+  [[ $copies == 1 ]] || fail 'The Fedora boot filesystem identity is missing or appears on multiple devices.'
+  prefix=/grub2
+  [[ $(findmnt -nro TARGET -T "$boot") == "$boot" ]] || prefix=/boot/grub2
+  local found=0
+  for esp in "$boot/efi" /efi; do
+    stub=$esp/EFI/fedora/grub.cfg
+    [[ -s $stub && ! -L $stub &&
+       $(findmnt -nro TARGET,FSTYPE -T "$esp" 2>/dev/null) == "$esp vfat" ]] || continue
+    if awk -v uuid="$uuid" -v prefix="$prefix" '
+      $1=="search" && tolower($NF)==tolower(uuid) && /--fs-uuid/ {disk++}
+      $1=="set" && index($0, ")" prefix)>0 && /prefix=/ {dir++}
+      $1=="configfile" && /grub\.cfg/ {cfg++}
+      END {exit !(disk==1 && dir==1 && cfg==1)}
+    ' "$stub"; then (( ++found )); fi
+  done
+  (( found == 1 )) || fail 'Cannot match a mounted Fedora EFI boot configuration to this /boot.'
+  grep -Eq '^[[:space:]]*blscfg([[:space:]]|$)' "$cfg" &&
+    grep -Eq '^[[:space:]]*save_env[[:space:]]+next_entry([[:space:]]|$)' "$cfg" &&
+    grep -Fq 'default="${saved_entry}"' "$cfg" || fail 'The Fedora GRUB configuration lacks saved and one-time boot support.'
+  env=$(grub2-editenv "$grub/grubenv" list) || fail 'Cannot read the Fedora GRUB boot selection.'
+  if grep -Eq '^env_block=.' <<< "$env" ||
+     grep -Eq '^blsdir=.' <<< "$(grep -vxF 'blsdir=/loader/entries' <<< "$env")"; then
+    fail 'A custom GRUB environment or BLS path prevents verifying the recovery path.'
+  fi
+}
+module_policy_available(){
   local sb
   sb=$(LC_ALL=C mokutil --sb-state 2>&1 || true)
   case "$sb" in
-    *"SecureBoot enabled"*|*"Secure Boot enabled"*) fail 'Secure Boot is enabled. This build has no enrolled module signing key.' ;;
     *"SecureBoot disabled"*|*"Secure Boot disabled"*|*"doesn't support Secure Boot"*|*"does not support Secure Boot"*) ;;
-    *) fail "Cannot establish Secure Boot state: $sb" ;;
+    *) return 1 ;;
   esac
+}
+check_boot_policy(){
+  if (( USE_TOUCH || USE_AUDIO )); then
+    module_policy_available || fail 'Cannot verify that this boot accepts unsigned Touch Bar or audio modules.'
+  fi
+}
+kernel_devel_ready(){
+  local build=/usr/src/kernels/$K
+  rpm -q "kernel-devel-$K" >/dev/null &&
+    [[ -s $build/Module.symvers && -s $build/Makefile && -r $build/include/config/kernel.release &&
+       $(<"$build/include/config/kernel.release") == "$K" &&
+       $(readlink -f "/usr/lib/modules/$K/build") == "$build" ]]
 }
 offline_trigger_exists(){
   [[ -e /system-update || -L /system-update || -e /etc/system-update || -L /etc/system-update ]]
@@ -103,16 +151,17 @@ check_offline(){
 }
 
 stock_boot(){
-  if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class.path)=' /proc/cmdline; then
+  if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class\.path)=|(^|[[:space:]])mbp132_egpu[^[:space:]]*' /proc/cmdline; then
     fail 'Select stock Fedora in GRUB and reboot before recovery.'
   fi
 }
 stock_files(){
   local stock=/boot/loader/entries/$ORIGINAL.conf
-  [[ -f $stock && ! -L $stock && -s /boot/vmlinuz-$TARGET && -s /boot/initramfs-$TARGET.img ]] || fail 'Stock recovery kernel, image or entry is missing.'
+  [[ -f $stock && ! -L $stock && -s /boot/vmlinuz-$TARGET && ! -L /boot/vmlinuz-$TARGET &&
+     -s /boot/initramfs-$TARGET.img && ! -L /boot/initramfs-$TARGET.img ]] || fail 'Stock recovery kernel, image or entry is missing.'
   awk -v kernel="/vmlinuz-$TARGET" '$1=="linux" {n++; matchkernel=($2==kernel && NF==2)} END{exit !(n==1 && matchkernel)}' "$stock" || fail 'Stock recovery kernel does not match the recorded target.'
   awk -v img="/initramfs-$TARGET.img" '$1=="initrd" {for(i=2;i<=NF;i++) if($i==img) found=1} END{exit !found}' "$stock" || fail 'Stock recovery initramfs is missing from the entry.'
-  if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class.path)=' "$stock"; then fail 'Recovery entry contains trial options.'; fi
+  if grep -Eq '(^|[[:space:]])(mbp132_trial|firmware_class\.path)=|(^|[[:space:]])mbp132_egpu[^[:space:]]*' "$stock"; then fail 'Recovery entry contains trial options.'; fi
 }
 getenvval(){ grub2-editenv /boot/grub2/grubenv list | sed -n "s/^$1=//p"; }
 
@@ -183,15 +232,17 @@ recover_failed_trial(){
   archive=$(mktemp -d /var/lib/mbp132-alpha6-failed.XXXXXXXX)
   rm -f -- "$IMG"
   rm -rf -- "$FW"
-  if [[ $PROFILE == preview ]]; then remove_stock_options; fi
+  remove_stock_options
   mv -- "$STATE" "$archive/previous-state"
   echo "Incomplete trial staging cleared; previous log preserved in $archive."
 }
 build_image(){
-  [[ -f /usr/src/kernels/$K/Module.symvers && -f /usr/src/kernels/$K/Makefile ]] || fail 'Exact kernel-devel unavailable.'
+  if (( USE_AUDIO || USE_TOUCH )); then kernel_devel_ready || fail 'Matching Fedora kernel build inputs are unavailable.'; fi
   mkdir "$work/src"; chown "$SUDO_USER" "$work/src"
   # Build as the desktop user. No upstream root install scripts, no DKMS install.
-  command -v akmodsbuild >/dev/null && command -v rpm2cpio >/dev/null || fail 'Fedora RPM build or extraction tools missing.'
+  if ((USE_AUDIO)); then
+    command -v akmodsbuild >/dev/null && command -v rpm2cpio >/dev/null || fail 'Fedora audio build tools are missing.'
+  fi
   echo "Stage 2/5: prepare selected features (${FEATURES[*]})"
   runuser -u "$SUDO_USER" -- env USE_TOUCH="$USE_TOUCH" USE_AUDIO="$USE_AUDIO" USE_WIFI="$USE_WIFI" SOURCE_CACHE="${SOURCE_CACHE:-}" W="$work/src" K="$K" TOUCH_URL="$TOUCH_URL" TOUCH_REF="$TOUCH_REF" WIFI_URL="$WIFI_URL" WIFI_REF="$WIFI_REF" AUDIO_URL="$AUDIO_URL" AUDIO_REF="$AUDIO_REF" bash -euo pipefail <<'BUILD'
 cd "$W"
@@ -315,7 +366,7 @@ RULE
     fi
   fi
   echo 'Stage 3/5: create isolated gzip-compressed trial initramfs (bypasses mismatched zstd; normal module tree is not changed)'
-  # A trial on an external Btrfs root needs the same early storage stack as the stock boot.
+  # A trial needs the same early storage stack as the stock boot.
   lsinitrd "/boot/initramfs-$K.img" > "$work/stock-list"
   stock_modules "$work/stock-list" > "$work/stock-modules"
   [[ -s $work/stock-modules ]] || fail 'Could not identify drivers in the running kernel stock image.'
@@ -360,7 +411,7 @@ IMAGE
   if [[ -s $work/missing-drivers ]]; then cat "$work/missing-drivers"; fail 'Trial image omitted drivers present in stock initramfs.'; fi
   lsinitrd -m "/boot/initramfs-$K.img" > "$work/stock-dracut"
   lsinitrd -m "$IMG" > "$work/trial-dracut"
-  for m in btrfs rootfs-block kernel-modules kernel-modules-extra systemd-initrd crypt dm lvm; do
+  for m in btrfs rootfs-block kernel-modules kernel-modules-extra systemd-initrd crypt dm lvm mdraid dmraid multipath; do
     if grep -Fxq "$m" "$work/stock-dracut" && ! grep -Fxq "$m" "$work/trial-dracut"; then
       fail "Trial image is missing stock dracut component $m."
     fi
@@ -457,11 +508,9 @@ write_entry(){
   fi
 }
 trial(){
-  valid_release "$K" || fail 'Start from a normal Fedora 45 x86_64 kernel.'
+  valid_release "$K" && rpm -q "kernel-core-$K" >/dev/null ||
+    fail 'Boot a normal installed Fedora kernel before starting the trial.'
   local pkg ans
-  for pkg in kernel-core kernel-modules-core kernel-modules kernel-modules-extra; do
-    rpm -q "$pkg-$K" >/dev/null || fail "The running kernel is missing $pkg. Complete Fedora updates and restart."
-  done
   TARGET=$K
   if [[ -e /var/lib/mbp132-fedora-alpha3 ]] || compgen -G '/boot/loader/entries/*-mbp132-alpha3.conf' >/dev/null; then
     fail 'An older Alpha 3 trial exists. Use its status and rollback commands before switching.'
@@ -472,14 +521,9 @@ trial(){
   [[ ! -e /usr/lib/firmware/mbp132-alpha2 && ! -e /etc/systemd/system/mbp132-alpha2-keyboard.service && ! -e /etc/systemd/system/mbp132-alpha2-wifi.service ]] || fail 'Alpha 2 hardware staging exists; remove it using its installer first.'
   if compgen -G '/boot/loader/entries/*-mbp132-alpha2.conf' >/dev/null || compgen -G '/boot/initramfs-*-mbp132-alpha2.img' >/dev/null; then fail 'Alpha 2 boot files exist; use its rollback first.'; fi
   [[ ! -e /var/lib/mbp132-fedora-alpha1 ]] || fail 'Alpha 1 staging exists; use its Rollback first.'
-  command -v lspci >/dev/null || fail 'PCI utilities missing.'
-  # The 15-inch preview models can have an internal Radeon.
-  if [[ $PROFILE == full ]] && lspci -Dn | grep -Ei ' (0300|0302): 1002:' >/dev/null; then
-    fail 'Disconnect the AMD eGPU before running this trial.'
-  fi
   command -v gzip >/dev/null || fail 'gzip unavailable.'
   if [[ -r /boot/config-$K ]]; then grep -qx 'CONFIG_RD_GZIP=y' "/boot/config-$K" || fail 'Running kernel lacks gzip initramfs support.'; fi
-  if grep -Eq '(^|[[:space:]])(mbp132_trial|mbp132_egpu)=' /proc/cmdline; then fail 'Boot normal Fedora before building hardware support.'; fi
+  stock_boot
   if [[ -e /var/lib/mbp132-fedora-alpha4 || -e /var/lib/mbp132-fedora-alpha5 ]]; then
     echo 'Earlier trials are retained unchanged as separate recovery options.'
   fi
@@ -489,10 +533,11 @@ trial(){
   [[ ! -e $STATE && ! -e /etc/systemd/system/$UNIT && ! -L /etc/systemd/system/$UNIT ]] || fail 'Previous trial exists; use Rollback first.'
   [[ ! -e /etc/systemd/system/multi-user.target.wants/$UNIT && ! -L /etc/systemd/system/multi-user.target.wants/$UNIT ]] || fail 'Existing unit link; stop.'
   local orig source free rootfree wifi_dev mac wifi_pci
+  select_available_features
   check_feature_hardware
+  check_boot_policy
   if ((USE_WIFI)); then
     wifi_pci=$(profile_wifi_pci) || fail 'Expected a unique BCM43602 Wi-Fi board (Apple 106b:0157).'
-    local -a wifi_devs=("$wifi_pci"/net/*)
     local previous_nv=/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.txt
     local previous_model='/usr/lib/firmware/mbp132-alpha5/brcm/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,2.txt'
     local preserve_wifi=0
@@ -502,9 +547,8 @@ trial(){
       mac=$(sed -n 's/^macaddr=//p' "$previous_nv")
       preserve_wifi=1
       echo 'Preserving the exact Alpha 5 Wi-Fi calibration and MAC.'
-    elif ((${#wifi_devs[@]} == 1)) && [[ -r ${wifi_devs[0]}/address ]]; then
-      wifi_dev=${wifi_devs[0]##*/}
-      mac=$(cat "${wifi_devs[0]}/address")
+    elif wifi_dev=$(profile_wifi_interface); then
+      mac=$(cat "$wifi_pci/net/$wifi_dev/address")
     elif [[ $PROFILE == full && ! -L /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt && -f /var/lib/mbp132-fedora-alpha4/ready ]]; then
       mac=$(sed -n 's/^macaddr=//p' /usr/lib/firmware/mbp132-alpha4/brcm/brcmfmac43602-pcie.txt)
       echo 'No unique stock Wi-Fi interface; reusing previously staged Alpha 4 calibration MAC.'
@@ -519,21 +563,23 @@ trial(){
       echo 'Broadcom placeholder detected; a local trial MAC will be used. You may need to reconnect Wi-Fi.'
     fi
   fi
-  if [[ $PROFILE == preview ]] && ((USE_AUDIO)); then
-    case "$(modinfo -k "$K" -n snd_hda_codec_cs8409)" in
-      /lib/modules/"$K"/kernel/*|/usr/lib/modules/"$K"/kernel/*) ;;
-      *) fail 'The experimental audio trial requires Fedora’s stock CS8409 driver.' ;;
-    esac
-  fi
-  orig=$(getenvval saved_entry); [[ $orig =~ ^[a-zA-Z0-9._-]+$ && -f /boot/loader/entries/$orig.conf ]] || fail 'Normal saved GRUB entry cannot be verified.'
-  [[ $orig != *-mbp132-alpha1 && $orig != *-mbp132-alpha2 && $orig != *-mbp132-alpha3 && $orig != *-mbp132-alpha4 && $orig != *-mbp132-alpha5 && $orig != *-mbp132-alpha6 ]] || fail 'Saved entry is a previous trial. Boot stock Fedora first.'
-  [[ -z $(getenvval next_entry) ]] || fail 'Another one-shot boot is already scheduled.'
+  local mid
+  mid=$(cat /etc/machine-id)
+  [[ $mid =~ ^[[:xdigit:]]{32}$ ]] || fail 'Invalid Fedora installation ID.'
+  orig=$mid-$K
+  [[ $(getenvval saved_entry) == "$orig" ]] ||
+    fail 'Start from Fedora’s usual stock boot entry before trying MacBook support. Your startup preference was preserved.'
+  [[ -z $(getenvval next_entry) && -z $(getenvval prev_saved_entry) ]] ||
+    fail 'Another one-time boot or recovery selection is pending.'
   ORIGINAL=$orig
   (stock_files) || fail 'Restart into the current stock Fedora default after applying updates, then try again.'
   source=/boot/loader/entries/$ORIGINAL.conf
   if grep -Eq '(^|[[:space:]])(firmware_class\.path|mbp132_trial)=' "$source" /proc/cmdline; then fail 'Existing custom firmware path; refusing to override.'; fi
   if grep -q '\$kernelopts' "$source"; then fail 'BLS uses indirect kernelopts; cannot verify trial options.'; fi
-  [[ -n $(awk '$1=="options" {for (i=2; i<=NF; i++) if ($i ~ /^root=/) print $i}' "$source") ]] || fail 'Stock boot entry has no explicit root device.'
+  local stock_root
+  stock_root=$(rootargs "$source")
+  [[ $stock_root == *root=* && $stock_root == "$(rootargs /proc/cmdline)" ]] ||
+    fail 'The stock boot arguments do not match this Fedora session.'
   command -v lsinitrd >/dev/null || fail 'Fedora dracut tools missing.'
   [[ -f /boot/vmlinuz-$K && -f /boot/initramfs-$K.img ]] || fail 'Normal kernel or initramfs missing.'
   ID=$(basename "$source" .conf)-$TAG; ORIGINAL=$orig; ENTRY=/boot/loader/entries/$ID.conf; IMG=/boot/initramfs-$K-$TAG.img
@@ -542,44 +588,35 @@ trial(){
   local minboot=$(( $(stat -c %s "/boot/initramfs-$K.img") / 1048576 + 120 ))
   (( minboot >= 220 )) || minboot=220
   (( free >= minboot && rootfree >= 3072 )) || fail "Need at least $minboot MiB free on /boot and 3072 MiB on root for full archive verification. No old images removed."
-  if [[ $PROFILE == full ]]; then
-    echo 'This will install build prerequisites via DNF, build the pinned upstream Fedora audio RPM, and create a separate boot image.'
-    echo 'No stock module, normal initramfs, EFI file, firmware blob, saved network or Bluetooth configuration will be replaced.
-    Trial includes community BCM43602 calibration and runtime NetworkManager power saving defaults.'
-    echo 'Trial is one boot; the installer, build dependencies and inactive boot entry remain until rollback.'
-    echo 'Hardware to test: Touch Bar, keyboard backlight, display brightness, Wi-Fi, speakers and microphone.'
-    echo 'The trial builds an Apple CS8409 audio module for this kernel. Start muted; test through GNOME only at low volume. Never use raw ALSA playback.'
-    read -r -p 'Connect power. Prepare the one-reboot trial? [y/N] ' ans || ans=n
-    [[ $ans == [yY] ]] || fail 'Cancelled.'
-  else
-    printf 'Experimental %s test: %s. Disconnect external GPUs before the trial.\n' "$MODEL" "${FEATURES[*]}"
-    if ((USE_AUDIO)); then
-      echo 'Start muted in GNOME Sound. Raise volume slightly and stop if playback distorts.'
-    fi
-    if ((USE_WIFI)); then
-      echo 'Continue only after confirming that stock Wi-Fi failed. This trial applies calibration to the matched Apple board.'
-    fi
-    confirm 'Prepare this one-boot test?' TRIAL
+  printf 'Ready to try: %s. Fedora will use this setup for one restart.\n' "${FEATURES[*]}"
+  if [[ $PROFILE == preview ]]; then
+    echo 'This model is experimental.'
+    if ((USE_WIFI)); then echo 'Continue with calibration only if stock Wi-Fi failed.'; fi
   fi
+  if ((USE_AUDIO)); then echo 'Start muted in GNOME Sound and raise the volume slightly. Stop if playback distorts.'; fi
+  read -r -p 'Prepare this trial? [y/N] ' ans || ans=n
+  [[ ${ans,,} == y || ${ans,,} == yes || $ans == TRIAL ]] || fail 'Cancelled.'
   local staged
   staged=$(mktemp -d "${STATE}.new.XXXXXXXX")
   printf '%s\n' "$ID" > "$staged/entry-id"; printf '%s\n' "$ORIGINAL" > "$staged/original-id"
   printf '%s\n' "$K" > "$staged/kernel"
-  if [[ $PROFILE == preview ]]; then
-    printf '%s %s\n' "$MODEL" "${FEATURES[*]}" > "$staged/profile"
-  fi
+  printf '%s %s\n' "$MODEL" "${FEATURES[*]}" > "$staged/profile"
   mv -T -- "$staged" "$STATE"
   enable_retention
-  if [[ $PROFILE == preview ]]; then prepare_stock_options; fi
+  prepare_stock_options
   # Keep the utility available while it owns the trial and recovery files.
   printf '%s\n' mbp132-support > /etc/dnf/protected.d/mbp132-support-active.conf
   local LOG="$STATE/build.log"; touch "$LOG"; chmod 0644 "$LOG"
   exec > >(tee -a "$LOG") 2>&1
   work=$(mktemp -d /var/tmp/mbp132-alpha6.XXXXXXXX); chmod 0755 "$work"
   trap 'rc=$?; if ((rc)); then if [[ $(getenvval next_entry 2>/dev/null || true) == "$ID" ]]; then grub2-editenv /boot/grub2/grubenv unset next_entry || true; fi; echo "Build stopped. Normal boot untouched unless explicitly armed. Use Rollback to remove staging. Log: $STATE/build.log"; fi; rm -rf -- "$work"; exit "$rc"' EXIT
-  echo 'Stage 1/5: exact kernel headers and build tools'
-  local -a missing=()
-  for pkg in "kernel-devel-$K" gcc make git elfutils-libelf-devel openssl-devel dwarves binutils dracut kmod util-linux alsa-utils iw usbutils akmods rpm-build kmodtool redhat-rpm-config cpio xz zstd; do
+  echo 'Stage 1/5: check prerequisites'
+  local -a missing=() packages=()
+  if (( USE_AUDIO || USE_TOUCH )); then
+    packages+=("kernel-devel-$K" gcc make elfutils-libelf-devel openssl-devel dwarves binutils)
+  fi
+  if ((USE_AUDIO)); then packages+=(akmods rpm-build kmodtool redhat-rpm-config); fi
+  for pkg in "${packages[@]}"; do
     rpm -q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
   done
   if ((${#missing[@]})); then dnf -y --exclude=kernel-core --exclude=kernel-modules --exclude=kernel-modules-core --exclude=kernel-modules-extra --setopt=installonly_limit=0 --setopt=install_weak_deps=False install "${missing[@]}"; else echo 'Build prerequisites already installed; skipping DNF.'; fi
@@ -629,40 +666,36 @@ WIFI_SERVICE
   grub2-reboot "$ID"
   [[ $(getenvval next_entry) == "$ID" && $(getenvval saved_entry) == "$ORIGINAL" ]] || fail 'Could not verify one-time boot selection.'
   echo 'Trial ready. Normal default preserved. A subsequent reboot should return to normal Fedora.'
-  if [[ $PROFILE == full ]]; then
-    echo 'Test Touch Bar, both backlights, Wi-Fi, and speakers and mic through GNOME. Begin muted and keep volume low; no direct ALSA playback or suspend tests yet.'
-  else
-    echo 'Test the selected features and record any regressions.'
-  fi
+  hardware_tests
   echo 'After testing, run mbp132-support again to continue.'
   read -r -p 'Reboot into trial now? [y/N] ' ans || ans=n
   if [[ $ans == [yY] ]]; then sync; systemctl reboot; else echo 'The one-time trial is ready for the next reboot.'; fi
 }
 running_health(){
   local m wifi_pci radio
-  local -a modules radios
+  local -a modules
   mapfile -t modules < <(profile_modules)
   for m in "${modules[@]}"; do
     cmp -s "$STATE/build-ids/$m" "/sys/module/$m/notes/.note.gnu.build-id" || fail "Cannot verify the loaded $m build ID. Collect a report."
   done
-  if [[ $PROFILE == preview ]]; then
-    check_feature_hardware
-    if ((USE_BACKLIGHT)); then
-      [[ $(systemctl show -p Result --value "$UNIT") == success &&
-         $(systemctl show -p ExecMainStartTimestampMonotonic --value "$UNIT") =~ ^[1-9][0-9]*$ ]] ||
-        fail 'The experimental keyboard backlight service did not complete.'
-    fi
+  if [[ -f $BASE_STATE/profile ]] && ((USE_BACKLIGHT)); then
+    [[ $(systemctl show -p Result --value "$UNIT") == success &&
+       $(systemctl show -p ExecMainStartTimestampMonotonic --value "$UNIT") =~ ^[1-9][0-9]*$ ]] ||
+      fail 'The keyboard backlight service did not complete.'
   fi
   if ((USE_WIFI)); then
     wifi_pci=$(profile_wifi_pci) || fail 'Wi-Fi board no longer matches.'
     [[ -d /sys/module/brcmfmac_wcc ]] || fail 'Broadcom WCC not loaded; collect a report.'
     [[ $(basename "$(readlink "$wifi_pci/driver")") == brcmfmac ]] || fail 'Wi-Fi not bound; collect a report.'
     [[ $(cat /sys/module/firmware_class/parameters/path 2>/dev/null || true) == "$FW" ]] || fail 'Trial firmware search path not verified.'
-    radios=("$wifi_pci"/net/*)
-    (( ${#radios[@]} == 1 )) || fail 'Cannot identify the Broadcom interface.'
-    radio=${radios[0]##*/}
-    LC_ALL=C iw dev "$radio" link | grep '^Connected to ' >/dev/null || fail 'Connect to Wi-Fi before keeping the trial.'
-    LC_ALL=C iw dev "$radio" get power_save | grep -Fx 'Power save: off' >/dev/null || fail 'Wi-Fi power saving is not off after association.'
+    radio=$(profile_wifi_interface) || fail 'Cannot identify the Broadcom interface.'
+    if LC_ALL=C iw dev "$radio" link | grep '^Connected to ' >/dev/null; then
+      LC_ALL=C iw dev "$radio" get power_save | grep -Fx 'Power save: off' >/dev/null || fail 'Wi-Fi power saving is not off after association.'
+    elif [[ ${1:-} == status ]]; then
+      echo 'Wi-Fi is detected but is not connected. Wired networking can be used normally.'
+    else
+      fail 'Connect to Wi-Fi to verify the selected Wi-Fi change before keeping it.'
+    fi
   fi
   if ((USE_AUDIO)); then
     [[ -d /sys/module/snd_seq ]] || fail 'ALSA sequencer is missing from the running system.'
@@ -733,7 +766,9 @@ retry(){
 trial_boot_selection(){
   local saved next
   saved=$(getenvval saved_entry); next=$(getenvval next_entry)
-  [[ ! -e $STATE/kept && $saved == "$ORIGINAL" && ( -z $next || $next == "$ID" ) ]] || fail 'The original Fedora entry must be the saved default, with no unrelated one-time boot scheduled.'
+  [[ ! -e $STATE/kept && $saved == "$ORIGINAL" && -z $(getenvval prev_saved_entry) &&
+     ( -z $next || $next == "$ID" ) ]] ||
+    fail 'The original Fedora entry must be the saved default, with no unrelated one-time boot scheduled.'
 }
 arm_initial_trial(){
   check_offline
@@ -758,7 +793,7 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 source /usr/libexec/mbp132-support/workflow
 SELF=$(readlink -f "$0")
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '%s\n' 'MacBook T1 Support Fedora 0.9.0-rc.4' 'Run with install for a single guided installation and reboot prompt. Without arguments: menu.' 'Boot stock Fedora before installing. Earlier trials are retained.' 'Commands: preflight, install (one-boot trial), prepare (stage without arming), testing, status, keep, rollback, retry.'
+  printf '%s\n' "MacBook T1 Support Fedora $VERSION" 'Run without arguments for guided setup and recovery.' 'Commands: preflight, install, trial FEATURE [FEATURE...], testing, status, keep, rollback, retry.'
   exit 0
 fi
 if (( EUID != 0 )); then exec sudo bash "$SELF" "$@"; fi
@@ -781,7 +816,7 @@ case "$MODE" in
 esac
 case "$MODE" in
   menu) guided_workflow ;;
-  1|test|install|prepare) base_check; check_boot_policy; check_offline offer; trial ;;
+  1|test|install|prepare) base_check; check_offline offer; trial ;;
   2|keep) base_check; check_boot_policy; check_offline offer; keep ;;
   3|rollback) stock_boot; base_check; check_offline offer; rollback ;;
   4|report|status)
@@ -792,13 +827,13 @@ case "$MODE" in
     load_hardware_profile
     if [[ $PROFILE == preview ]]; then preview_checks; else report; fi ;;
   trial)
-    base_check; check_boot_policy; check_offline offer
-    [[ $PROFILE == preview ]] || fail 'MacBookPro13,2 uses the validated full profile. Run mbp132-support install.'
+    base_check; check_offline offer
     [[ ! -e $BASE_STATE ]] || fail 'A profile already exists. Return to stock Fedora and remove it before selecting a different feature set.'
     configure_features "${@:2}"
     trial ;;
   5|retry) base_check; check_boot_policy; check_offline offer; retry ;;
-  preflight) base_check; check_boot_policy; valid_release "$K" || fail 'Requires a normal Fedora 45 x86_64 kernel.'; check_offline inspect
+  preflight) base_check; valid_release "$K" && rpm -q "kernel-core-$K" >/dev/null || fail 'Boot a normal installed Fedora kernel.'; check_offline inspect
+    if [[ ! -e $BASE_STATE ]]; then select_available_features; else check_boot_policy; fi
     echo "PASS: supported layout and running kernel $K."
     if [[ $PROFILE == preview ]]; then preview_checks; fi ;;
   tidy-menu)

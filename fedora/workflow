@@ -11,11 +11,10 @@ offer_reboot(){
   if ask 'Restart now?'; then sync; systemctl reboot; fi
 }
 hardware_tests(){
-  if [[ ${PROFILE:-full} == preview ]]; then
-    preview_checks
-    return
-  fi
-  printf '%s\n'     'Try the Touch Bar, keyboard backlight and display brightness.'     'Connect to Wi-Fi. Test speakers and microphone in GNOME Sound. Start muted and raise the volume slightly.'
+  if (( ${USE_TOUCH:-1} )); then echo 'Try the Touch Bar, including Escape.'; fi
+  if (( ${USE_BACKLIGHT:-1} )); then echo 'Try the keyboard backlight and display brightness.'; fi
+  if (( ${USE_WIFI:-1} )); then echo 'Connect to Wi-Fi and open a webpage.'; fi
+  if (( ${USE_AUDIO:-1} )); then echo 'Test speakers and microphone in GNOME Sound. Start muted and raise the volume slightly.'; fi
 }
 guided_report(){
   echo "Saved boot entry: $(getenvval saved_entry)"
@@ -66,7 +65,7 @@ guided_trial(){
     echo 'Verification is incomplete. Check the selected features and rerun mbp132-support, or use a recovery choice below.'
   fi
   hardware_tests
-  printf '%s\n' 'Did the hardware work correctly?' '1. Yes, keep hardware support and enable automatic kernel maintenance'     '2. No, return to original Fedora and remove the trial' '3. More testing, schedule another one-reboot trial' '0. Exit'
+  printf '%s\n' 'Did the hardware work correctly?' '1. Keep this setup' '2. Restore original setup' '3. Test again on the next restart' '0. Exit'
   read -r -p 'Choose: ' choice || return 0
   case $choice in
     1|[yY]|[yY][eE][sS])
@@ -113,7 +112,7 @@ permanent_health(){
   printf 'Hardware support is installed. Recovery kernel: %s. Running kernel: %s.\n' "$TARGET" "$K"
   if on_profile; then
     if valid_release "$K" && [[ -f $BASE_STATE/updates/$K/ready ]]; then running_state=$BASE_STATE/updates/$K; fi
-    if (STATE=$running_state; running_health); then echo 'Running hardware checks passed.'; fi
+    if (STATE=$running_state; running_health status); then echo 'Running hardware checks passed.'; fi
   else
     echo 'This session is using stock Fedora.'
   fi
@@ -165,9 +164,7 @@ guided_workflow(){
       guided_recovery
     fi
   else
-    base_check; check_boot_policy
-    valid_release "$K" || fail 'Start from a normal Fedora 45 x86_64 kernel.'
-    echo 'Before the first trial, complete Fedora updates and restart into stock Fedora.'
+    base_check
     check_offline offer
     trial
   fi

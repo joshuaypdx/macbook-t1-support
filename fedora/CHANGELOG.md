@@ -1,3 +1,9 @@
+# 0.9.0 RC5 · Fedora 45
+
+- Verify Fedora's boot and recovery files without requiring USB storage, Btrfs root or a single disk.
+- Try eligible hardware fixes independently, discover the matching Wi-Fi interface and prepare one test restart.
+- Use installed Fedora kernel metadata and exact build files. Preserve existing T1 profiles and recovery data across upgrades.
+
 # 0.9.0 RC3 · Fedora 45
 
 - Guide setup, trial approval, another test boot, diagnostics and rollback through `mbp132-support`.

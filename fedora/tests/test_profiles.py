@@ -32,7 +32,9 @@ source "$1"
 source "$2"
 BASE_STATE=$3
 fail(){ echo "$*" >&2; exit 1; }
-lsusb(){ :; }
+lsusb(){ [[ ! -e "$BASE_STATE.no-bridge" ]]; }
+module_policy_available(){ return 0; }
+kernel_devel_ready(){ return 0; }
 load_hardware_profile
 '''
         result = subprocess.run(["bash", "-euo", "pipefail", "-c", boot + code,
@@ -48,6 +50,23 @@ load_hardware_profile
         for name, value in (("vendor", "0x14e4"), ("device", "0x43ba"),
                             ("subsystem_vendor", "0x106b"), ("subsystem_device", id_)):
             self.write(f"sys/bus/pci/devices/{address}/{name}", value)
+        self.write(f"sys/bus/pci/devices/{address}/net/wlan-renamed/address", "02:00:00:00:00:01")
+
+    def test_full_model_uses_renamed_wifi_and_skips_only_failed_features(self):
+        self.model("MacBookPro13,2")
+        self.board(address="0000:08:00.0")
+        (self.root / "state.no-bridge").touch()
+        output = self.shell('select_available_features; profile_wifi_interface; echo "${FEATURES[*]}"')
+        self.assertIn("Skipping touchbar", output)
+        self.assertIn("Skipping audio", output)
+        self.assertEqual(output.splitlines()[-2:], ["wlan-renamed", "wifi"])
+
+    def test_unsigned_modules_can_be_skipped_without_blocking_wifi(self):
+        self.model("MacBookPro13,2")
+        self.board()
+        output = self.shell('module_policy_available(){ return 1; }; configure_features touchbar wifi; select_available_features; echo "${FEATURES[*]}"')
+        self.assertIn("unsigned MacBook driver", output)
+        self.assertEqual(output.splitlines()[-1], "wifi")
 
     def test_legacy_full_profile_needs_no_new_state(self):
         self.model("MacBookPro13,2")

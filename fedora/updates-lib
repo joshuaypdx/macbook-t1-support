@@ -1,6 +1,20 @@
 # shellcheck shell=bash
 # Sourced by hardware and the update worker. All boot writes share one lock.
-valid_release(){ [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc45\.x86_64$ ]]; }
+valid_release(){ [[ $1 =~ ^[0-9][a-zA-Z0-9._+~-]*\.x86_64$ ]]; }
+
+newer_kernel(){
+  valid_release "$1" && valid_release "$2" || return 1
+  [[ $(rpm --eval "%{lua:print(rpm.ver('${1%.x86_64}') > rpm.ver('${2%.x86_64}'))}") == true ]]
+}
+
+latest_kernel(){
+  local candidate latest=
+  while IFS= read -r candidate; do
+    valid_release "$candidate" || continue
+    if [[ -z $latest ]] || newer_kernel "$candidate" "$latest"; then latest=$candidate; fi
+  done < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
+  [[ -n $latest ]] && printf '%s\n' "$latest"
+}
 
 anchor_kernel(){
   local dir=$1 id k
@@ -8,8 +22,9 @@ anchor_kernel(){
   id=$(cat "$dir/original-id")
   # Fedora's BLS id ends in the kernel version. RC1 and RC2 did not
   # persist this separately, so derive it from their recorded entry.
-  [[ $id =~ ^[a-zA-Z0-9._-]+-([0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc45\.x86_64)$ ]] || return 1
+  [[ $id =~ ^[[:xdigit:]]{32}-(.+)$ ]] || return 1
   k=${BASH_REMATCH[1]}
+  valid_release "$k" || return 1
   if [[ -e $dir/kernel || -L $dir/kernel ]]; then
     [[ -f $dir/kernel && ! -L $dir/kernel && $(cat "$dir/kernel") == "$k" ]] || return 1
   fi
@@ -43,7 +58,9 @@ disable_retention(){
   fi
 }
 
-rootargs(){ awk '{for(i=1;i<=NF;i++) if($i ~ /^(root|rootflags)=/) print $i}' "$1" | sort; }
+rootargs(){
+  awk '{for(i=1;i<=NF;i++) if($i ~ /^(root|rootflags|rootfstype|resume|resume_offset|rd\.(luks|lvm|md|dm)(\.[a-zA-Z0-9_]+)?)=/) print $i}' "$1"
+}
 
 prepare_stock_options(){
   # Fedora 20-grub.install otherwise copies /proc/cmdline, which would leak

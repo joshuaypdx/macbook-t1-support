@@ -1,10 +1,10 @@
 Name:           mbp132-support
 Version:        0.9.0
-Release:        0.4.rc4%{?dist}
+Release:        0.5.rc5%{?dist}
 Summary:        Guided Fedora hardware trials for T1 MacBook Pro models
 License:        MIT
 URL:            https://github.com/joshuaypdx/macbook-t1-support
-Source0:        %{name}-%{version}-rc4.tar.gz
+Source0:        %{name}-%{version}-rc5.tar.gz
 ExclusiveArch:  x86_64
 BuildArch:      noarch
 BuildRequires:  python3
@@ -12,7 +12,6 @@ Requires:       fedora-release-common = 45
 Requires:       kernel-core(x86-64)
 Requires:       kernel-modules(x86-64)
 Requires:       kernel-modules-core(x86-64)
-Requires:       kernel-modules-extra(x86-64)
 Requires:       bash coreutils sudo mokutil pciutils usbutils iw alsa-utils
 Requires:       grub2-tools grub2-tools-minimal grub2-tools-extra dracut kmod
 Requires:       util-linux util-linux-core systemd NetworkManager dnf5
@@ -58,13 +57,13 @@ bash -n workflow
 bash -n hardware
 bash -n mbp132-support
 bash -n 99-zz-mbp132-support.install
-bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.4'
+bash mbp132-support --version | grep -Fx 'MacBook T1 Support Fedora 0.9.0-rc.5'
 
 %pre
 if [ "$1" -gt 1 ]; then
     prev=$(rpm -q --qf '%%{VERSION}-%%{RELEASE}\n' mbp132-support) || exit 1
     case "$prev" in
-        0.8.0-0.1.beta.fc45|0.9.0-0.1.rc1.fc45|0.9.0-0.2.rc2.fc45|0.9.0-0.3.rc3.fc45|0.9.0-0.3.rc3.1.fc45|0.9.0-0.3.rc3.2.fc45|0.9.0-0.3.rc3.3.fc45) ;;
+        0.8.0-0.1.beta.fc45|0.9.0-0.1.rc1.fc45|0.9.0-0.2.rc2.fc45|0.9.0-0.3.rc3.fc45|0.9.0-0.3.rc3.1.fc45|0.9.0-0.3.rc3.2.fc45|0.9.0-0.3.rc3.3.fc45|0.9.0-0.4.rc4.fc45|0.9.0-0.5.rc5.fc45) ;;
         *) echo "Unreviewed installed version $prev. Recover using that version before upgrading." >&2; exit 1 ;;
     esac
 fi
@@ -93,7 +92,7 @@ fi
 %dir /etc/dnf/protected.d
 %ghost %config(missingok,noreplace) /etc/dnf/protected.d/mbp132-support-active.conf
 %license LICENSE
-%doc README.md RECOVERY.md CHANGELOG.md NOTICE.md ACCEPTANCE.md OFFLINE-UPDATES.md BOOT-MENU-GUIDE.md RC4-TEST.md
+%doc README.md RECOVERY.md CHANGELOG.md NOTICE.md ACCEPTANCE.md OFFLINE-UPDATES.md BOOT-MENU-GUIDE.md RC4-TEST.md RC5-TEST.md
 %{_unitdir}/mbp132-updates.service
 %{_unitdir}/mbp132-updates.timer
 %{_bindir}/mbp132-support
@@ -101,6 +100,9 @@ fi
 %{_prefix}/lib/kernel/install.d/99-zz-mbp132-support.install
 
 %changelog
+* Thu Dec 10 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.5.rc5
+- Support standard internal Fedora storage and independent hardware trials.
+
 * Wed Dec 09 2026 MacBook T1 Support contributors <maintainers@invalid.example> - 0.9.0-0.4.rc4
 - Add experimental, per-feature T1 profiles for three more models.
 
