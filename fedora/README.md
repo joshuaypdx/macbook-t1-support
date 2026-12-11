@@ -34,20 +34,15 @@ If Fedora returns to stock after an interrupted or failed trial, run the same co
 
 A valid pending DNF5 offline update must be handled from stock Fedora before changing boot selection. If DNF5 says the package database changed and invalidated the offline transaction, the installer can offer cleanup. Type `CLEAR STALE` to discard the invalid transaction and its cached downloads. Prepare the update again after the installer finishes. See the recovery guide for ambiguous state or an existing boot trigger.
 
-The initial verified kernel remains the recovery anchor. RC3 uses a managed DNF5 configuration drop-in with `installonly_limit=0` while a profile exists, replacing the fixed 7.3.7 package dependencies. This disables automatic pruning of installed kernels so normal updates can accumulate alongside the verified anchor. Check free space in /boot when updating. An explicit kernel erase or a DNF override can defeat retention. Rollback removes the managed drop-in if its contents still match.
+The initial verified kernel remains the recovery anchor. This release uses a managed DNF5 configuration drop-in with `installonly_limit=0` while a profile exists, replacing the fixed 7.3.7 package dependencies. This disables automatic pruning of installed kernels so normal updates can accumulate alongside the verified anchor. Check free space in /boot when updating. An explicit kernel erase or a DNF override can defeat retention. Rollback removes the managed drop-in if its contents still match.
 
-When GNOME Software's **Restart & Update** installs a new kernel, the first desktop boot can use the last verified MacBook kernel while the update worker builds and checks the candidate. After `mbp132-support update-check` shows the candidate staged, **one additional normal restart** tries the new kernel. The worker promotes it after its driver, audio and Wi-Fi checks pass. The owner confirmed automatic migration from 7.3.7 to 7.3.8 on a physical MacBook with RC2. RC3's installer and retention changes still need physical acceptance. See [Offline kernel updates](OFFLINE-UPDATES.md) for the release limitation and test details. A rejected or unsuccessful update leaves a verified fallback. See the acceptance record for tests completed and outstanding physical validation.
+When GNOME Software's **Restart & Update** installs a new kernel, the first desktop boot can use the last verified MacBook kernel while the update worker builds and checks the candidate. After `mbp132-support update-check` shows the candidate staged, **one additional normal restart** tries the new kernel. The worker promotes it after its driver, audio and Wi-Fi checks pass. The owner confirmed automatic migration from 7.3.7 to 7.3.8 on a physical MacBook with RC2. A rejected or unsuccessful update leaves a verified fallback. See [offline kernel updates](OFFLINE-UPDATES.md) for the workflow and the [acceptance record](ACCEPTANCE.md) for results by version.
 
 ## Maintainer commands
 
 The guided command covers everyday use. Advanced options remain available for troubleshooting. Run `mbp132-support --help` for the list. Build the RPM and SRPM on Fedora 45 with `rpmbuild -ta mbp132-support-0.9.0-rc4.tar.gz`. The binary RPM is unsigned.
 
-## RC3.1 startup menu
 
-Complete the RC3 baseline recovery exercises before installing this maintenance build. Upgrade from the verified RC3 RPM using DNF. A retained installation can boot as before. Run mbp132-support tidy-menu after baseline recovery is confirmed. It shortens verified T1 labels and archives older failed T1 entries with a .conf.disabled suffix. Verified entries and stock Fedora kernels remain accessible. Run sudo grub2-set-bootflag menu_show_once before restarting to see Fedora's native menu, or hold left Shift at startup.
+## Startup menu
 
-If eGPU Alpha 6.1 is installed, restage its startup profile with Alpha 6.2 to restore Fedora's automatic menu visibility.
-
-## RC3.2 boot labels and stock Fedora
-
-After upgrading, run mbp132-support tidy-menu to name the existing verified profile Fedora with MacBook Pro T1 Support. Existing BLS IDs and verified kernel configurations remain in place. Fedora owns the stock kernel, rescue and firmware entries. The stock Fedora path lacks the T1 kernel flag, so the T1 runtime units and timed reconciliation stay inactive there. The kernel-install hook remains available for kernel maintenance.
+Run `mbp132-support tidy-menu` after upgrading to refresh the T1 labels. Fedora keeps ownership of its stock kernel, rescue and firmware entries. The stock Fedora boot leaves the T1 runtime units inactive. See the [boot menu guide](BOOT-MENU-GUIDE.md) for the RC3.2 baseline and recovery options.
