@@ -1,34 +1,64 @@
-name: Check installer package
+name: Distribution CI
 
 on:
   push:
+    branches: [main, ubuntu, fedora]
   pull_request:
+    branches: [main, ubuntu, fedora]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Verify source, beta package, and docs
-    runs-on: ubuntu-latest
+  ubuntu:
+    name: Ubuntu CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Check source scripts (offline)
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Run Ubuntu tests and verify the DEB
+        shell: bash
         run: |
           python3 src/tests/test_package.py
           python3 src/tests/test_trials.py
-      - name: Verify downloadable package matches source
-        run: python3 tests/verify-release.py
-      - name: Build and verify the package from a clean checkout
-        run: |
+          python3 tests/verify-release.py
           tests/build-package.sh "$RUNNER_TEMP/rebuilt.deb"
           python3 tests/verify-release.py "$RUNNER_TEMP/rebuilt.deb"
-      - name: Check Markdown and issue templates are present
+
+  fedora:
+    name: Fedora CI
+    runs-on: ubuntu-24.04
+    container: quay.io/fedora/fedora:45
+    timeout-minutes: 15
+    steps:
+      - name: Install Fedora test dependencies
+        shell: bash
         run: |
-          test -s README.md
-          test -s NOTICE.md
-          test -s docs/INSTALL.md
-          test -s .github/ISSUE_TEMPLATE/bug-report.yml
-          test -s docs/EGPU.md
+          dnf -y install git python3 diffutils findutils util-linux
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check Fedora installer syntax and run its tests
+        shell: bash
+        run: |
+          for script in updates updates-lib profiles hardware-policy workflow hardware mbp132-support 99-zz-mbp132-support.install; do
+            bash -n "fedora/$script"
+          done
+          python3 -m unittest discover -s fedora/tests
+          bash fedora/mbp132-support --version | grep -F 'MacBook T1 Support Fedora'
+
+  markdown:
+    name: Markdown links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Validate repository-relative links and Markdown anchors
+        shell: bash
+        run: |
+          python3 .github/scripts/validate-links.py
