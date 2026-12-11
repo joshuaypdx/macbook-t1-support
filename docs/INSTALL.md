@@ -1,8 +1,8 @@
-# Install and test the beta
+# Install Ubuntu T1 Support 0.6.1 Beta
 
 Use Ubuntu 26.04 LTS on an [eligible MacBook Pro](COMPATIBILITY.md). Back up important files, keep a recovery boot option available, and have an internet connection. Keep external GPUs disconnected during the initial test. Use your existing Ubuntu installation with a working recovery entry. The same installer guidance applies to internal SSDs, external SSDs and USB flash drives.
 
-1. Download [the 0.6.1 beta package](../packages/mbp132-support_0.6.1_all.deb?raw=1) to Downloads. The [SHA-256 checksums](../packages/SHA256SUMS) are available alongside it.
+1. Download [the 0.6.1 Beta DEB](https://github.com/joshuaypdx/macbook-t1-support/releases/download/v0.6.1-beta.1/mbp132-support_0.6.1_all.deb) to Downloads. The [published pre-release](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.6.1-beta.1) includes the SHA-256 checksums.
 2. In Terminal, install the utility and run its read-only preflight.
 
    ```bash
@@ -10,9 +10,9 @@ Use Ubuntu 26.04 LTS on an [eligible MacBook Pro](COMPATIBILITY.md). Back up imp
    sudo mbp132-support preflight
    ```
 
-3. If preflight reports PASS, run `sudo mbp132-support install`. Read the displayed profile before confirming. Enter `INSTALL` on MacBookPro13,2 for the full profile. Enter `INSTALL-TOUCHBAR` on MacBookPro13,3, MacBookPro14,2 or MacBookPro14,3 for the hardware-unverified Touch Bar preview. A STOPPED result is a reason to [send a report](../../issues/new/choose).
+3. If preflight reports PASS, run `sudo mbp132-support install`. Read the displayed profile before confirming. Enter `INSTALL` on MacBookPro13,2 for the full profile. Enter `INSTALL-TOUCHBAR` on MacBookPro13,3, MacBookPro14,2 or MacBookPro14,3 for the experimental Touch Bar profile. If it reports STOPPED, [send a report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose).
 4. Reboot after the installer finishes. Run `mbp132-support testing` for Touch Bar, stock Wi-Fi and audio tests on every model. Run `mbp132-support status` for diagnostics.
-5. Report the model identifier, Ubuntu version, `uname -r`, installation profile, reboot result, and the features you checked. [Open a test report](../../issues/new/choose). Redact device identifiers and share only relevant log lines.
+5. Report the model identifier, Ubuntu version, `uname -r`, installation profile, reboot result, and the features you checked. Redact device identifiers and share only relevant log lines. [Open a test report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose)
 
 If you already have a working full installation, upgrading the utility preserves the installed drivers. Use `status` and hardware checks after upgrading. The install command refuses to overlay a recorded installation.
 

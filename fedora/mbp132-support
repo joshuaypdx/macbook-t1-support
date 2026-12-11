@@ -1,0 +1,82 @@
+#!/usr/bin/bash
+# Fedora Workstation frontend
+set -euo pipefail
+backend=/usr/libexec/mbp132-support/hardware
+state=/var/lib/mbp132-fedora-alpha6
+version=0.9.0-rc.5
+active() { grep -Eq '(^|[[:space:]])mbp132_trial=alpha6([[:space:]]|$)' /proc/cmdline; }
+case ${1:-menu} in
+  install|trial|keep|rollback|uninstall|remove|status|report|testing|update-check|update-retry)
+    if (( EUID != 0 )); then exec sudo -- /usr/bin/mbp132-support "$@"; fi ;;
+esac
+case ${1:-menu} in
+  --version) echo "MacBook T1 Support Fedora $version" ;;
+  help|--help|-h) printf '%s\n' "MacBook T1 Support Fedora $version" 'Commands: preflight, install, trial FEATURE [FEATURE...], testing, status, update-check, update-retry, prepare, keep, remove, retry, tidy-menu' 'Run mbp132-support without arguments for the guided setup and recovery workflow.' ;;
+  install|keep)
+    kernel=$(uname -r)
+    source /usr/libexec/mbp132-support/updates-lib
+    target=$(anchor_kernel "$state" 2>/dev/null || true)
+    if [[ $kernel != "$target" && -f $state/updates/$kernel/ready ]] && active; then
+      /usr/libexec/mbp132-support/updates scan
+      [[ -f $state/updates/$kernel/kept ]] || { echo 'Update trial has not passed boot health checks.' >&2; exit 1; }
+      echo "Running update $kernel is verified."
+      exit 0
+    fi
+    if active && [[ -f $state/kept ]]; then
+      echo "Hardware support is already confirmed for $kernel."
+      exec "$backend" status
+    fi
+    if active; then
+      echo "Checking the running trial before keeping it."
+      exec "$backend" keep
+    elif [[ -e $state/ready ]]; then
+      echo 'A trial already exists. Select its MacBook T1 entry in GRUB, then run mbp132-support keep.'
+      exit 1
+    elif [[ ${1:-} == keep ]]; then
+      echo 'Boot a successful hardware trial before keeping it.' >&2; exit 1
+    else
+      exec "$backend" install
+    fi ;;
+  rollback|uninstall|remove)
+    if active; then
+      echo 'Select stock Fedora in GRUB and reboot before removing the trial files.' >&2; exit 1
+    fi
+    if [[ -d $state ]]; then
+      "$backend" rollback
+    else
+      echo 'No hardware trial state found.'
+    fi
+    echo 'Hardware rollback finished. To remove the support utility: sudo dnf remove mbp132-support' ;;
+  testing) exec "$backend" testing ;;
+  status|report)
+    echo "MacBook T1 Support Fedora $version"
+    if [[ -e $state/kept ]]; then echo 'A tested trial has been retained; inspect saved/default entries below.'; fi
+    source /usr/libexec/mbp132-support/updates-lib
+    echo "Recovery kernel: $(anchor_kernel "$state" || echo none)"
+    "$backend" status
+    grub2-editenv /boot/grub2/grubenv list ;;
+  update-check)
+    echo "Running kernel: $(uname -r)"
+    source /usr/libexec/mbp132-support/updates-lib
+    echo "Recovery kernel: $(anchor_kernel "$state" || echo none)"
+    echo 'Installed Fedora kernels:'
+    rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n'
+    if [[ -f $state/build-uid && -f $state/kept ]]; then
+      echo "Automatic updates configured; timer: $(systemctl is-enabled mbp132-updates.timer || true)"
+      for dir in "$state"/updates/*; do
+        [[ -d $dir ]] || continue
+        label=building
+        for mark in ready attempted kept failed; do
+          if [[ -f $dir/$mark ]]; then label=$mark; fi
+        done
+        echo "${dir##*/}: $label ($dir/build.log)"
+      done
+      grub2-editenv /boot/grub2/grubenv list
+    else
+      echo 'Automatic updates start when you keep the initial working trial.'
+    fi ;;
+  update-retry) exec /usr/libexec/mbp132-support/updates retry ;;
+  preflight|retry|prepare|tidy-menu|trial) exec "$backend" "$@" ;;
+  menu) exec "$backend" menu ;;
+  *) echo 'Unknown command; use --help.' >&2; exit 1 ;;
+esac

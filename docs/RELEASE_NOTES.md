@@ -1,4 +1,4 @@
-# MacBook T1 Support 0.6.1 Beta
+# Ubuntu MacBook T1 Support 0.6.1 Beta
 
 Test Touch Bar, Wi-Fi and audio on the four 2016–2017 T1 MacBook Pro models running Ubuntu 26.04. Run `mbp132-support testing` to see the checks and eligible commands for your Mac.
 
@@ -8,4 +8,4 @@ Test Touch Bar, Wi-Fi and audio on the four 2016–2017 T1 MacBook Pro models ru
 
 The three preview models are hardware-unverified with this package. Compare camera preview before and after Touch Bar setup. For audio, use low desktop volume and report speakers, headphones and mic separately. For Wi-Fi, report joining, transferring data and reconnecting after reboot on each available band.
 
-Download the Debian package below. Existing installations can upgrade the utility directly. [Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/INSTALL.md) · [Send a test report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose) · [Earlier releases](https://github.com/joshuaypdx/macbook-t1-support/releases)
+Existing installations can upgrade the utility directly. [Published DEB and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.6.1-beta.1) · [Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/main/docs/INSTALL.md) · [Send a test report](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose)

@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+case ${1:-} in add|remove) ;; *) exit 0 ;; esac
+[[ -f /var/lib/mbp132-fedora-alpha6/build-uid ]] || exit 0
+# Do not fail or roll back Fedora's security update when a driver fails.
+if ! /usr/libexec/mbp132-support/updates "$1" "$2"; then
+    echo "MacBook T1 hardware update needs attention for $2; run mbp132-support update-check." >&2
+fi
+exit 0
