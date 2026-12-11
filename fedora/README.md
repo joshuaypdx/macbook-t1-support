@@ -1,6 +1,6 @@
 # MacBook T1 Support for Fedora 45 · 0.9.0 RC3
 
-**Supported system:** MacBookPro13,2 (2016, T1 Touch Bar) running Fedora Workstation 45 x86_64 from an external USB drive with Btrfs, GRUB/BLS and its own EFI partition. Use stock Fedora for setup. Secure Boot enforcement and eGPU configurations are outside this release’s scope.
+**Supported system:** MacBookPro13,2 (2016, T1 Touch Bar) running Fedora Workstation 45 x86_64 from an external USB drive with Btrfs, GRUB/BLS and its own EFI partition. Use stock Fedora for setup. The RPM and trial modules are unsigned. Disconnect an eGPU for a fresh T1 trial.
 
 ## Install and try the hardware fixes
 
@@ -30,9 +30,9 @@ If Fedora returns to stock after an interrupted or failed trial, run the same co
 
 A valid pending DNF5 offline update must be handled from stock Fedora before changing boot selection. If DNF5 says the package database changed and invalidated the offline transaction, the installer can offer cleanup. Type `CLEAR STALE` to discard the invalid transaction and its cached downloads. Prepare the update again after the installer finishes. See the recovery guide for ambiguous state or an existing boot trigger.
 
-The initial verified kernel remains the recovery anchor. RC3 uses a managed DNF5 configuration drop-in with `installonly_limit=0` while a profile exists, replacing the fixed 7.3.7 package dependencies. This disables automatic pruning of installed kernels so normal updates can accumulate alongside the verified anchor. Check free space in /boot when updating. An explicit kernel erase or a DNF override can defeat retention. Rollback removes the managed drop-in if its contents still match.
+The initial verified kernel remains the recovery anchor. This release uses a managed DNF5 configuration drop-in with `installonly_limit=0` while a profile exists, replacing the fixed 7.3.7 package dependencies. This disables automatic pruning of installed kernels so normal updates can accumulate alongside the verified anchor. Check free space in /boot when updating. An explicit kernel erase or a DNF override can defeat retention. Rollback removes the managed drop-in if its contents still match.
 
-When GNOME Software's **Restart & Update** installs a new kernel, the first desktop boot can use the last verified MacBook kernel while the update worker builds and checks the candidate. After `mbp132-support update-check` shows the candidate staged, **one additional normal restart** tries the new kernel. The worker promotes it after its driver, audio and Wi-Fi checks pass. The owner confirmed automatic migration from 7.3.7 to 7.3.8 on a physical MacBook with RC2. RC3's installer and retention changes still need physical acceptance. See [Offline kernel updates](OFFLINE-UPDATES.md) for the release limitation and test details. A rejected or unsuccessful update leaves a verified fallback. See the acceptance record for tests completed and outstanding physical validation.
+When GNOME Software's **Restart & Update** installs a new kernel, the first desktop boot can use the last verified MacBook kernel while the update worker builds and checks the candidate. After `mbp132-support update-check` shows the candidate staged, **one additional normal restart** tries the new kernel. The worker promotes it after its driver, audio and Wi-Fi checks pass. The owner confirmed automatic migration from 7.3.7 to 7.3.8 on a physical MacBook with RC2. A rejected or unsuccessful update leaves a verified fallback. See [offline kernel updates](OFFLINE-UPDATES.md) for the workflow and the [acceptance record](ACCEPTANCE.md) for results by version.
 
 ## Maintainer commands
 
