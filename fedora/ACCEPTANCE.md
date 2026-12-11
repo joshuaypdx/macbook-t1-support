@@ -6,13 +6,13 @@
 
 The accepted binary is `mbp132-support-0.9.0-0.5.rc5.fc45.noarch.rpm`. The tested source tree is `86cc9d0ca7e01610deec7d7b0059bfe806f95ff4`. The RPMs and checksums are preserved for independent review.
 
-Fresh hardware installation, an actual recovery boot, subsequent kernel migration and the other T1 model profiles were outside this run. The internal-SSD VM results below are sufficient for RC5 publication review of the standard internal storage path. Physical internal-SSD testing is optional. The observed configuration records the scope of this run. Storage transport and root filesystem are not eligibility requirements.
+Fresh hardware installation, an actual recovery boot, subsequent kernel migration and the other T1 model profiles were outside this run. The observed configurations are recorded for reference. Installation eligibility depends on the Fedora boot configuration and working recovery path.
 
 **Next priority after RC5 publication.** Reuse existing crash diagnostics to investigate the kernel panic observed after suspected suspend on the combined Fedora T1 and eGPU setup. Verify whether suspend or resume was involved, then compare stock Fedora, T1 only, eGPU only and the combined setup on the same kernel. Vary boot storage separately if the evidence points to it. Establish where the failure starts before proposing a change, keeping the known-good startup and recovery paths available and both products independent.
 
 ## RC5 automated verification
 
-The automated suite covers feature discovery, locked boot selection, preservation of existing profiles, offline-update handling, and trial promotion and recovery. The internal-SSD boot test used QEMU/OVMF, Fedora GRUB/BLS and a Fedora kernel on disposable GPT/NVMe virtual disks. Btrfs and ext4 roots passed with a separate ext4 boot partition and Fedora EFI files on FAT. The trial used the staged entry once, cleared the one-time selection and preserved the stock default. An unaccepted trial returned to stock on the next boot.
+The automated suite covers feature discovery, locked boot selection, preservation of existing profiles, offline-update handling, and trial promotion and recovery. The boot test used QEMU/OVMF, Fedora GRUB/BLS and a Fedora kernel on disposable GPT/NVMe virtual disks. Btrfs and ext4 roots passed with a separate ext4 boot partition and Fedora EFI files on FAT. The trial used the staged entry once, cleared the one-time selection and preserved the stock default. An unaccepted trial returned to stock on the next boot.
 
 The VM exercised the Fedora boot path without Apple hardware or its patched drivers. See the [RC5 test guide](RC5-TEST.md) for setup and recovery instructions.
 
@@ -68,7 +68,7 @@ This verifies the RC2 migration on the owner's hardware. An actual boot back int
 - [ ] Start muted. Test analog playback at low software volume, microphone capture, headphone jack, HDMI and switching endpoints. Never rebind HDA live.
 - [ ] Verify Escape/function row, brightness keys, display and keyboard backlights, trackpad, Bluetooth mouse during Wi-Fi throughput, Ethernet and Wi-Fi after association. Compare throughput and power saving against the baseline.
 - [ ] Confirm KEEP, normal reboot, then cold boot. Repeat diagnostics and verify GNOME audio, Wi-Fi and backlights each time. Repeat from an already retained Beta 1 image; record its SHA-256 before and after adoption.
-- [ ] Exercise failed build, cancellation, interruption, failed trial boot, stock fallback, repeated install, uninstall and reinstall on the USB drive. Retest with pending DNF offline state.
+- [ ] Exercise failed build, cancellation, interruption, failed trial boot, stock fallback, repeated install, uninstall and reinstall. Retest with pending DNF offline state.
 - [ ] Test a normal kernel update with constrained install-only retention, confirm both recorded boot paths survive, and boot the new stock kernel. Check the unsupported-release refusal and recover the old profile via GRUB. Verify automatic staging with no network, automatic promotion after a successful trial and a second normal boot. Inject an incompatible build and a failed health check and confirm the fallback remains available.
 - [ ] Test camera, battery, power and attended suspend/resume. Document Touch ID status. eGPU stays out of scope.
 - [ ] Obtain owner sign-off on release and publication. The package is unsigned and intended for pre-release testing.
