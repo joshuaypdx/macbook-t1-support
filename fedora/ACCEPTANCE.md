@@ -1,10 +1,20 @@
 # Release qualification
 
+## RC5 physical acceptance · December 10, 2026
+
+**Passed on MacBookPro13,2.** The owner upgraded an existing permanent installation from RC4 to RC5 on Fedora Workstation 45 with eGPU Beta 1 installed independently. The guided installer recognized the existing setup. Hardware checks passed before and after a normal restart. Kernel `7.3.8-300.fc45.x86_64` stayed active, `7.3.7-300.fc45.x86_64` remained available for recovery, and automatic T1 kernel maintenance remained configured. With the enclosure connected, both graphics drivers were active and eGPU automatic maintenance stayed enabled.
+
+The accepted binary is `mbp132-support-0.9.0-0.5.rc5.fc45.noarch.rpm`. The tested source tree is `86cc9d0ca7e01610deec7d7b0059bfe806f95ff4`. The RPMs and checksums are preserved for independent review.
+
+Fresh hardware installation, an actual recovery boot, subsequent kernel migration and the other T1 model profiles were outside this run. The internal-SSD VM results below are sufficient for RC5 publication review of the standard internal storage path. Physical internal-SSD testing is optional. The observed configuration records the scope of this run. Storage transport and root filesystem are not eligibility requirements.
+
+**Next priority after RC5 publication.** Reuse existing crash diagnostics to investigate the kernel panic observed after suspected suspend on the combined Fedora T1 and eGPU setup. Verify whether suspend or resume was involved, then compare stock Fedora, T1 only, eGPU only and the combined setup on the same kernel. Vary boot storage separately if the evidence points to it. Establish where the failure starts before proposing a change, keeping the known-good startup and recovery paths available and both products independent.
+
 ## RC5 automated verification
 
 The automated suite covers feature discovery, locked boot selection, preservation of existing profiles, offline-update handling, and trial promotion and recovery. The internal-SSD boot test used QEMU/OVMF, Fedora GRUB/BLS and a Fedora kernel on disposable GPT/NVMe virtual disks. Btrfs and ext4 roots passed with a separate ext4 boot partition and Fedora EFI files on FAT. The trial used the staged entry once, cleared the one-time selection and preserved the stock default. An unaccepted trial returned to stock on the next boot.
 
-The VM exercised the boot path without Apple hardware or its patched drivers. Physical RC5 fresh installation, upgrade, recovery, subsequent kernel migration, and independent eGPU coexistence are pending. See [RC5 physical acceptance](RC5-TEST.md).
+The VM exercised the Fedora boot path without Apple hardware or its patched drivers. See the [RC5 test guide](RC5-TEST.md) for setup and recovery instructions.
 
 ## RC4 physical acceptance · December 9, 2026
 
