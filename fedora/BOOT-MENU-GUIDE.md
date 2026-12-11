@@ -1,4 +1,6 @@
-# Fedora boot menu baseline
+# Fedora boot menu history on the RC5 branch
+
+This page records the RC3.2 menu design and test results. Use the [RC5 recovery guide](RECOVERY.md) for recovery on this branch.
 
 T1 RC3.2 (RPM release 0.3.rc3.3) and eGPU Alpha 6.3 (RPM release 0.6.alpha6.3) are December 8, 2026 development baselines for Fedora 45 on MacBookPro13,2.
 

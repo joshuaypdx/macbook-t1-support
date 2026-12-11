@@ -1,5 +1,7 @@
 # Attribution and third-party notices
 
+For the Fedora RPM, see the [Fedora attribution and pinned sources](fedora/NOTICE.md). The notices below describe the Ubuntu DEB.
+
 The repository's **original integration scripts and documentation** are distributed under [MIT](LICENSE). This MIT license **does not relicense** upstream drivers or firmware.
 
 The installer fetches three external projects at **specific Git commit hashes**, verifies the checked-out revisions, and builds/configures their contents locally after explicit user consent. The downloadable `.deb` includes our integration utility and package metadata. It does not ship upstream driver source, compiled driver binaries, or the Broadcom Wi-Fi NVRAM file.
