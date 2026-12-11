@@ -16,3 +16,4 @@ Start from a working Ubuntu installation, keep a recovery entry, and run the rea
 
 [Ubuntu implementation](src/) · [Exact source shipped with 0.6.1 Beta](https://github.com/joshuaypdx/macbook-t1-support/tree/v0.6.1-beta.1/src) · [License](LICENSE) · [Project homepage](https://github.com/joshuaypdx/macbook-t1-support)
 
+[Report a problem or a test result](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Development roadmap](ROADMAP.md)
