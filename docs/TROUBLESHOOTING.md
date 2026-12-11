@@ -35,7 +35,7 @@ If possible use Ethernet temporarily. Tell us whether Wi-Fi networks are visible
 
 ## Reporting a problem safely
 
-The [GitHub issue form](../.github/ISSUE_TEMPLATE/bug-report.yml) asks for the model, Ubuntu version, kernel and a description of the problem. This usually suffices.
+The [GitHub issue form](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose) asks for the model, Ubuntu version, kernel and a description of the problem. This usually suffices.
 
 You may be asked for logs. **Before posting**, remove serial numbers, MAC addresses, public IP addresses, disk UUIDs, usernames, file paths containing personal names, Wi-Fi network names, passwords, tokens and other private information. If you're unsure, ask first rather than publishing an unredacted log.
 

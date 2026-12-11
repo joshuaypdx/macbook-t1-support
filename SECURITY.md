@@ -1,7 +1,7 @@
 # Security policy
 
-This is a community beta that installs kernel drivers and executes root-level integration code. There is no security guarantee and no signed distribution mechanism yet.
+These experimental pre-releases integrate kernel drivers and boot configuration and execute privileged code. Use the documented supported profiles, backup and recovery procedures. Keep Linux security updates available and verify release checksums.
 
-For private security reports, **do not open a public issue containing an exploit or secrets**. After the repository is published, enable **Settings → Security → Private vulnerability reporting** (where available), then use GitHub's **Report a vulnerability** feature. Until it is configured, do not send sensitive findings or logs through public Issues.
+Report a suspected vulnerability privately via [Report a vulnerability](https://github.com/joshuaypdx/macbook-t1-support/security/advisories/new). Include the product release, distribution, kernel, impact, reproduction steps and any relevant redacted evidence. Please keep exploit details, credentials and personal device identifiers out of public issues. For ordinary functional bugs or hardware test reports, use the [issue chooser](https://github.com/joshuaypdx/macbook-t1-support/issues/new/choose).
 
-The installer checks exact Git commits for upstream downloads, but third-party dependencies, Wi-Fi calibration data and future kernel compatibility require ongoing review. No automatic update to a new installer is deployed to users.
+The maintainer will assess reports and coordinate disclosure and remediation when possible. Current pre-releases receive maintainer attention on a best-effort basis; historical releases remain available for reproducibility. Release integrity and provenance are documented in [the maintainer guide](docs/MAINTAINERS.md).

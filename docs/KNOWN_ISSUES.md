@@ -1,6 +1,6 @@
-# Known beta issues (read before reporting a problem)
+# Ubuntu 0.6.1 Beta: known issues
 
-## 1. The status message can be wrong
+## 1. Historical 0.5.0 status observation
 
 On the fresh, updated Ubuntu 26.04.1 Samsung SSD test, `mbp132-support status` printed **`Installed-state: not-run`** and **`snd_hda_macbookpro/0.1: broken`**, despite working speakers and a loaded codec driver. A separate `sudo dkms status` reported:
 
@@ -12,7 +12,7 @@ The reported `broken` label may be a reporting/parsing error; it is **not proof 
 
 ## 2. Kernel fallback version is outdated
 
-Version 0.5.0's safeguard looks specifically for `7.0.0-30-generic`, the earlier proven version. If that kernel is absent, the installer warns that it cannot protect a known-good kernel. The newly verified `7.0.0-43-generic` is **not automatically protected by v0.5.0**. A later version should ask the user to confirm a working kernel and protect that installed version.
+The full profile in both 0.5.0 and 0.6.1 looks specifically for `7.0.0-30-generic`, the earlier proven version. If that kernel is absent, the installer warns that it cannot protect a known-good kernel. The newly verified `7.0.0-43-generic` is **not automatically protected by this fallback rule**. A later version should ask the user to confirm a working kernel and protect that installed version.
 
 **For now:** do not run `apt autoremove` until you have verified and preserved a fallback. Avoid forcing an update to an untested kernel. See [updates](UPDATES.md).
 

@@ -3,9 +3,9 @@
 | Model identifier | Apple model | 0.6.1 install profile | Project hardware evidence |
 | --- | --- | --- | --- |
 | MacBookPro13,2 | 13-inch Late 2016, four Thunderbolt 3 ports | Full | v0.5.0 tested on Ubuntu 26.04.1, `7.0.0-43-generic`, from a Samsung T9 |
-| MacBookPro13,3 | 15-inch Late 2016 | Touch Bar, optional audio, stock Wi-Fi | Unverified |
-| MacBookPro14,2 | 13-inch Mid 2017, four Thunderbolt 3 ports | Touch Bar, optional audio and board-checked Wi-Fi calibration | Unverified |
-| MacBookPro14,3 | 15-inch Mid 2017 | Touch Bar, optional audio, stock Wi-Fi | Unverified with this package. The pinned upstream driver reports its own test on Ubuntu 26.04 with `7.0.0-27-generic`. |
+| MacBookPro13,3 | 15-inch Late 2016 | Touch Bar, optional audio and keyboard backlight trials, stock Wi-Fi | Unverified |
+| MacBookPro14,2 | 13-inch Mid 2017, four Thunderbolt 3 ports | Touch Bar, optional audio and keyboard backlight trials, board-checked Wi-Fi calibration | Unverified |
+| MacBookPro14,3 | 15-inch Mid 2017 | Touch Bar, optional audio and keyboard backlight trials, stock Wi-Fi | Unverified with this package. The pinned upstream driver reports its own test on Ubuntu 26.04 with `7.0.0-27-generic`. |
 | MacBookPro13,1 and MacBookPro14,1 | 13-inch, two Thunderbolt 3 ports | Ineligible | No T1 Touch Bar |
 | All other model IDs | Includes T2 Macs and Apple silicon | Ineligible | Outside the allowlist |
 
