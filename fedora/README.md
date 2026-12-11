@@ -1,6 +1,6 @@
 # MacBook T1 Support for Fedora 45 · 0.9.0 RC1
 
-This private release candidate targets **MacBookPro13,2, kernel 7.3.7-300.fc45.x86_64**. Subsequent normal Fedora 45 x86_64 kernels are rebuilt automatically after the first successful KEEP. Use Fedora Workstation on the external USB disk, with its own Btrfs root, /boot, mounted EFI partition, GRUB environment and BLS entries. Disconnect the eGPU throughout. Other layouts, including internal and encrypted installations, have no qualification. The utility refuses Secure Boot enforcement or an unknown status. It does not enroll keys or change firmware.
+This development snapshot targets **MacBookPro13,2, kernel 7.3.7-300.fc45.x86_64**. Subsequent normal Fedora 45 x86_64 kernels are rebuilt automatically after the first successful KEEP. Use Fedora Workstation on the external USB disk, with its own Btrfs root, /boot, mounted EFI partition, GRUB environment and BLS entries. Disconnect the eGPU throughout. The installer enforces the USB, Btrfs and same-drive layout described above. The utility refuses Secure Boot enforcement or an unknown status. It does not enroll keys or change firmware.
 
 ## Install or upgrade from Beta 1
 
@@ -44,4 +44,4 @@ Use `mbp132-support update-check` to see per-kernel status and GRUB selections. 
 
 Build in Fedora 45 with rpm-build and redhat-rpm-config installed. Run `rpmbuild -ta mbp132-support-0.9.0.tar.gz` to create both packages under ~/rpmbuild. The SRPM can also be rebuilt with rpmbuild --rebuild. Packaging needs neither the laptop nor a prior release. Driver compilation at apply time needs the exact kernel-devel and internet access. Do not substitute another build if a pinned prerequisite is unavailable.
 
-See RECOVERY.md for rollback, ACCEPTANCE.md for the qualification record and remaining gates, NOTICE.md for provenance, and CHANGELOG.md for the Ubuntu comparison.
+See [recovery](RECOVERY.md), [acceptance](ACCEPTANCE.md), [attribution](NOTICE.md) and the [Fedora changelog](CHANGELOG.md).
