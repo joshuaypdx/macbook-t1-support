@@ -1,49 +1,78 @@
-name: Publish beta release
+name: Prepare Ubuntu beta draft
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "New beta tag, e.g. v0.6.1-beta.1"
+        description: Existing approved beta tag
         required: true
-        default: "v0.6.1-beta.1"
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Validate and publish beta
-    runs-on: ubuntu-latest
+  prepare:
+    name: Verify and attest the approved Ubuntu DEB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-      - name: Verify package, source and requested tag
+      - name: Require the existing tag to match the current checkout
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta(\.[0-9]+)?$ ]] || { echo 'Tag must be like v0.6.1-beta.1'; exit 1; }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta(\.[0-9]+)?$ ]]
+          TAG_COMMIT=$(git ls-remote origin "refs/tags/$RELEASE_TAG^{}" | cut -f1)
+          if [[ -z "$TAG_COMMIT" ]]; then
+            TAG_COMMIT=$(git ls-remote origin "refs/tags/$RELEASE_TAG" | cut -f1)
+          fi
+          [[ -n "$TAG_COMMIT" && "$TAG_COMMIT" == "$(git rev-parse HEAD)" && "$TAG_COMMIT" == "$GITHUB_SHA" ]]
+          VERSION=$(sed -n 's/^Version: //p' src/debian/control)
+          TAG_VERSION="${RELEASE_TAG#v}"
+          [[ "$VERSION" == "${TAG_VERSION%%-*}" ]]
+          printf 'VERSION=%s\n' "$VERSION" >> "$GITHUB_ENV"
+      - name: Test and compare a clean build to the accepted tagged binary
+        run: |
+          set -euo pipefail
           python3 src/tests/test_package.py
           python3 src/tests/test_trials.py
           python3 tests/verify-release.py
-          VERSION=$(sed -n 's/^Version: //p' src/debian/control)
-          TAG_VERSION="${RELEASE_TAG#v}"
-          TAG_VERSION="${TAG_VERSION%%-*}"
-          [ "$VERSION" = "$TAG_VERSION" ] || { echo "Tag version $TAG_VERSION != deb version $VERSION"; exit 1; }
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          (cd packages && sha256sum "mbp132-support_${VERSION}_all.deb") > SHA256SUMS
-      - name: Create GitHub pre-release with .deb download
+          mkdir -p "$RUNNER_TEMP/rebuilt"
+          PACKAGE="mbp132-support_${VERSION}_all.deb"
+          tests/build-package.sh "$RUNNER_TEMP/rebuilt/$PACKAGE"
+          python3 tests/verify-release.py "$RUNNER_TEMP/rebuilt/$PACKAGE"
+          cmp "packages/$PACKAGE" "$RUNNER_TEMP/rebuilt/$PACKAGE"
+          printf 'ATTEST_ARTIFACT=%s\n' "$RUNNER_TEMP/rebuilt/$PACKAGE" >> "$GITHUB_ENV"
+      - name: Attest the byte-identical CI build
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-path: ${{ env.ATTEST_ARTIFACT }}
+      - name: Record provenance and create an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          gh release create "$RELEASE_TAG" \
-            "packages/mbp132-support_${VERSION}_all.deb" SHA256SUMS \
-            --title "MacBook T1 Support $VERSION Beta" \
-            --notes-file docs/RELEASE_NOTES.md \
-            --prerelease \
-            --target "$GITHUB_SHA"
+          PACKAGE="mbp132-support_${VERSION}_all.deb"
+          (cd packages && sha256sum "$PACKAGE") > SHA256SUMS
+          {
+            printf '# Release provenance · Ubuntu %s beta\n\n' "$VERSION"
+            printf -- '- Public tag: %s\n- Build and tag commit: %s\n' "$RELEASE_TAG" "$GITHUB_SHA"
+            printf -- '- Build environment: Ubuntu 24.04 GitHub-hosted runner, %s\n' "$(dpkg-deb --version | head -n1)"
+            printf -- '- CI build: https://github.com/%s/actions/runs/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Upstream inputs: https://github.com/%s/blob/%s/NOTICE.md\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf -- '- Acceptance and limitations: https://github.com/%s/blob/%s/docs/RELEASE_NOTES.md\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf '\n## SHA-256\n\n'
+            cat SHA256SUMS
+            sha256sum SHA256SUMS
+            printf '\nThe clean CI build matches the approved tagged DEB byte-for-byte. The linked acceptance notes identify physical tests and open checks.\n'
+          } > RELEASE-PROVENANCE.md
+          gh release create "$RELEASE_TAG" "packages/$PACKAGE" SHA256SUMS RELEASE-PROVENANCE.md --title "MacBook T1 Support $VERSION Beta" --notes-file docs/RELEASE_NOTES.md --verify-tag --draft --prerelease
