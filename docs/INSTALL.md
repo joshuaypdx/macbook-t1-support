@@ -1,6 +1,6 @@
 # Install and test the beta
 
-Use Ubuntu 26.04 LTS on an [eligible MacBook Pro](COMPATIBILITY.md). Back up important files, keep a recovery boot option available, and have an internet connection. Keep external GPUs disconnected during the initial test.
+Use Ubuntu 26.04 LTS on an [eligible MacBook Pro](COMPATIBILITY.md). Back up important files, keep a recovery boot option available, and have an internet connection. Keep external GPUs disconnected during the initial test. Use your existing Ubuntu installation with a working recovery entry. The same installer guidance applies to internal SSDs, external SSDs and USB flash drives.
 
 1. Download [the 0.6.1 beta package](../packages/mbp132-support_0.6.1_all.deb?raw=1) to Downloads. The [SHA-256 checksums](../packages/SHA256SUMS) are available alongside it.
 2. In Terminal, install the utility and run its read-only preflight.

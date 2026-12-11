@@ -22,7 +22,7 @@ The installer uses one pinned, community-sourced Broadcom NVRAM file. It does no
 
 ## 4. Suspend and power management
 
-Suspend/resume from externally attached storage has not been qualified. Unexpected storage disconnects can cause data loss. Avoid suspend with an external boot drive until tested.
+Suspend and resume reliability are still under investigation. Unexpected storage disconnects can cause data loss. If a system becomes unstable after sleep, disable automatic suspend while troubleshooting and keep a working recovery entry.
 
 ## 5. Removal is best effort
 

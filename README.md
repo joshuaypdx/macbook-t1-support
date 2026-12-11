@@ -6,9 +6,9 @@ MacBook T1 Support is a community project that helps Linux users set up the Touc
 
 **[Download the DEB installer](https://github.com/joshuaypdx/macbook-t1-support/releases/download/v0.6.1-beta.1/mbp132-support_0.6.1_all.deb)** · [Release notes and checksums](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.6.1-beta.1)
 
-[Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/INSTALL.md) · [Ubuntu compatibility](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/COMPATIBILITY.md) · [Known issues](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/KNOWN_ISSUES.md) · [Kernel updates](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/UPDATES.md)
+[Installation and rollback](https://github.com/joshuaypdx/macbook-t1-support/blob/main/docs/INSTALL.md) · [Ubuntu compatibility](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/COMPATIBILITY.md) · [Known issues](https://github.com/joshuaypdx/macbook-t1-support/blob/main/docs/KNOWN_ISSUES.md) · [Kernel updates](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.6.1-beta.1/docs/UPDATES.md)
 
-The full installation profile is available for **MacBookPro13,2**. Version 0.5.0 was physically tested on one of these Macs running Ubuntu 26.04.1 with kernel `7.0.0-43-generic` from a Samsung T9 SSD. Version 0.6.1 has offline test coverage and still needs fresh hardware testing. Keep a working fallback kernel and review the kernel update guide before removing older kernels.
+The full installation profile is available for **MacBookPro13,2**. Version 0.5.0 was physically tested on one of these Macs running Ubuntu 26.04.1 with kernel `7.0.0-43-generic`. The test system used a Samsung T9 SSD. Version 0.6.1 has offline test coverage and still needs fresh hardware testing. Keep a working fallback kernel and review the kernel update guide before removing older kernels.
 
 ## Fedora Workstation 45 · 0.9.0 RC4
 
