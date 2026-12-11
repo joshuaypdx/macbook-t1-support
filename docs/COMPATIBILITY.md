@@ -19,13 +19,13 @@ Sources: [Apple model identifiers](https://support.apple.com/en-us/108052), [T1 
 
 See the [installation and recovery guide](INSTALL.md).
 
-## Fedora Workstation 45 · 0.9.0 RC4
+## Fedora Workstation 45 · 0.9.0 RC5
 
 | Model identifier | Fedora profile | Physical status |
 | --- | --- | --- |
-| MacBookPro13,2 | Full | RC4 upgrade and connected eGPU startup passed. |
+| MacBookPro13,2 | Full | RC5 upgrade and connected eGPU startup passed. |
 | MacBookPro13,3 | Experimental Touch Bar, board-checked audio and keyboard backlight. Stock Wi-Fi. | Hardware-unverified. |
 | MacBookPro14,2 | Experimental Touch Bar, board-checked audio and keyboard backlight. Board-checked Wi-Fi calibration when stock Wi-Fi fails. | Hardware-unverified. |
 | MacBookPro14,3 | Experimental Touch Bar, board-checked audio and keyboard backlight. Stock Wi-Fi. | Hardware-unverified. |
 
-The three previews, fresh installation, recovery boot and rollback, a subsequent kernel migration, and suspend/resume remain open. [RC4 test guide](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.9.0-rc.4/fedora/RC4-TEST.md) · [Acceptance and known issues](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.9.0-rc.4/fedora/ACCEPTANCE.md) · [RC3.2 recovery release](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.3.2)
+The three previews, fresh installation, recovery boot and rollback, a subsequent kernel migration, and suspend/resume remain open. [RC5 test guide](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.9.0-rc.5/fedora/RC5-TEST.md) · [Acceptance and known issues](https://github.com/joshuaypdx/macbook-t1-support/blob/v0.9.0-rc.4/fedora/ACCEPTANCE.md) · [RC3.2 recovery release](https://github.com/joshuaypdx/macbook-t1-support/releases/tag/v0.9.0-rc.3.2)
