@@ -1,3 +1,7 @@
+# 0.9.0 RC3.2 · Fedora 45
+
+- Clarify the T1 boot label and retain Fedora's stock kernel, rescue and firmware entries. Limit T1 runtime units to the T1 boot profile and retain the kernel-install hook.
+
 # 0.9.0 RC3 · Fedora 45
 
 - Guide setup, trial approval, another test boot, diagnostics and rollback through `mbp132-support`.
